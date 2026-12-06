@@ -1,0 +1,30 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite database & uploaded/stored files
+*.sqlite
+*.sqlite-*
+*.sqlite.backup*
+storage/
+uploads/
+data/
+
+# OS & editor files
+.DS_Store
+tsconfig.tsbuildinfo
+
+# Infraestructura privada, despliegue y notas internas
+AGENTS.md
+sync-to-unraid.sh
+my-gestor-facturas.xml
+*_report.md
+concepts_brief.md
+design_draft.md
+docs/designs/consolidacion-arquitectura-colas-verifactu.md

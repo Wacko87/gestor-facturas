@@ -1,0 +1,22 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSubscriptionPriceAlerts, getYearOverYearComparison } from '@/lib/db';
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const anoActual = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();
+    const anoAnterior = searchParams.get('anoAnterior') ? Number(searchParams.get('anoAnterior')) : anoActual - 1;
+
+    const subscriptionAlerts = getSubscriptionPriceAlerts(anoActual);
+    const yoy = getYearOverYearComparison(anoActual, anoAnterior);
+
+    return NextResponse.json({
+      success: true,
+      subscriptionAlerts,
+      yoy,
+    });
+  } catch (error: any) {
+    console.error('Error fetching YoY & Subscription data:', error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

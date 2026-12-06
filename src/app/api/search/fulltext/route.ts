@@ -1,0 +1,32 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { searchFullTextInInvoices } from '@/lib/db';
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const query = searchParams.get('q') || '';
+
+    if (!query.trim()) {
+      return NextResponse.json({
+        success: true,
+        query: '',
+        total: 0,
+        results: [],
+      });
+    }
+
+    const results = searchFullTextInInvoices(query.trim());
+
+    return NextResponse.json({
+      success: true,
+      query: query.trim(),
+      total: results.length,
+      results,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Error en búsqueda full-text' },
+      { status: 500 }
+    );
+  }
+}

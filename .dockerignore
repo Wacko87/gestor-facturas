@@ -1,0 +1,10 @@
+node_modules
+.next
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+storage/*
+uploads/*
+.git
+.DS_Store
+npm-debug.log*
