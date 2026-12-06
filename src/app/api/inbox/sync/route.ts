@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncInvoicesFromImap } from '@/lib/imap';
+import { requireApiAuth } from '@/lib/auth';
 import { saveSettings } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     let customConfig: any = {};
     try {
       customConfig = await req.json();

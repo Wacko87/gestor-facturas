@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import * as archiverModule from 'archiver';
 import { PassThrough } from 'stream';
+import { requireApiAuth } from '@/lib/auth';
 import { getAllInvoices, getQuarterStats, getSettings, calculateInvoicesStats } from '@/lib/db';
 import { 
   generateGestoriaExcel, 
@@ -28,6 +29,8 @@ function createZipArchive(options?: any) {
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const idsParam = searchParams.get('ids');
     const ids = idsParam 

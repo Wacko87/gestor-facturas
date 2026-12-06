@@ -1,6 +1,15 @@
 import * as XLSX from 'xlsx';
 import { Invoice, QuarterStats } from './types';
 
+/** Neutralizes Excel/CSV formula injection prefixes (=, +, -, @, tab, CR). */
+export function sanitizeExcelCell(value: string | null | undefined): string {
+  const str = value ?? '';
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 // Helper to format date YYYY-MM-DD -> DD/MM/AAAA for ContaSOL
 export function formatDateContaSol(dateStr: string): string {
   if (!dateStr) return '';
@@ -51,9 +60,9 @@ export function mapContaSolIVR(emitidas: Invoice[]) {
     'LIBRO': 1,
     'FECHA': formatDateContaSol(inv.fecha),
     'CUENTA': '430000000',
-    'FACTURA': inv.numero_factura,
-    'NOMBRE': inv.receptor_nombre || 'Cliente',
-    'NIF': inv.receptor_cif || '',
+    'FACTURA': sanitizeExcelCell(inv.numero_factura),
+    'NOMBRE': sanitizeExcelCell(inv.receptor_nombre || 'Cliente'),
+    'NIF': sanitizeExcelCell(inv.receptor_cif || ''),
     'BASE': Number(inv.base_imponible.toFixed(2)),
     'PORC_IVA': inv.tipo_iva < 0 ? Number(((inv.cuota_iva / (inv.base_imponible || 1)) * 100).toFixed(2)) : Number(inv.tipo_iva.toFixed(2)),
     'CUOTA_IVA': Number(inv.cuota_iva.toFixed(2)),
@@ -62,9 +71,11 @@ export function mapContaSolIVR(emitidas: Invoice[]) {
     'TOTAL': Number(inv.total.toFixed(2)),
     'CTA_VENTAS': '705000000',
     'CTA_IVA': '477000000',
-    'CONCEPTO': inv.es_rectificativa
-      ? `[RECTIFICATIVA${inv.rectifica_factura_id ? ` Ref #${inv.rectifica_factura_id}` : ''}] ${inv.concepto || `Factura ${inv.numero_factura}`}`
-      : (inv.concepto || `Factura ${inv.numero_factura}`),
+    'CONCEPTO': sanitizeExcelCell(
+      inv.es_rectificativa
+        ? `[RECTIFICATIVA${inv.rectifica_factura_id ? ` Ref #${inv.rectifica_factura_id}` : ''}] ${inv.concepto || `Factura ${inv.numero_factura}`}`
+        : (inv.concepto || `Factura ${inv.numero_factura}`)
+    ),
   }));
 }
 
@@ -81,9 +92,9 @@ export function mapContaSolIVS(recibidas: Invoice[]) {
       'LIBRO': 1,
       'FECHA': formatDateContaSol(inv.fecha),
       'CUENTA': ctaProveedor,
-      'FACTURA': inv.numero_factura,
-      'NOMBRE': inv.emisor_nombre,
-      'NIF': inv.emisor_cif,
+      'FACTURA': sanitizeExcelCell(inv.numero_factura),
+      'NOMBRE': sanitizeExcelCell(inv.emisor_nombre),
+      'NIF': sanitizeExcelCell(inv.emisor_cif),
       'BASE': Number(inv.base_imponible.toFixed(2)),
       'PORC_IVA': inv.tipo_iva < 0 ? Number(((inv.cuota_iva / (inv.base_imponible || 1)) * 100).toFixed(2)) : Number(inv.tipo_iva.toFixed(2)),
       'CUOTA_IVA': Number(inv.cuota_iva.toFixed(2)),
@@ -93,7 +104,7 @@ export function mapContaSolIVS(recibidas: Invoice[]) {
       'DEDUCIBLE': deducible,
       'CTA_GASTOS': ctaGasto,
       'CTA_IVA': '472000000',
-      'CONCEPTO': inv.concepto || `Factura ${inv.numero_factura} ${inv.emisor_nombre}`,
+      'CONCEPTO': sanitizeExcelCell(inv.concepto || `Factura ${inv.numero_factura} ${inv.emisor_nombre}`),
     };
   });
 }
@@ -117,11 +128,11 @@ export function generateGestoriaExcel(
     'Fecha': inv.fecha,
     'Vencimiento': inv.fecha_vencimiento || inv.fecha,
     'Trimestre': `T${inv.trimestre}`,
-    'Nº Factura': inv.numero_factura,
-    [isEmitida ? 'NIF Cliente' : 'CIF Proveedor']: isEmitida ? (inv.receptor_cif || '-') : inv.emisor_cif,
-    [isEmitida ? 'Nombre Cliente' : 'Nombre Proveedor']: isEmitida ? (inv.receptor_nombre || '-') : inv.emisor_nombre,
-    'Concepto': inv.concepto || '',
-    'Categoría': inv.categoria || 'General',
+    'Nº Factura': sanitizeExcelCell(inv.numero_factura),
+    [isEmitida ? 'NIF Cliente' : 'CIF Proveedor']: sanitizeExcelCell(isEmitida ? (inv.receptor_cif || '-') : inv.emisor_cif),
+    [isEmitida ? 'Nombre Cliente' : 'Nombre Proveedor']: sanitizeExcelCell(isEmitida ? (inv.receptor_nombre || '-') : inv.emisor_nombre),
+    'Concepto': sanitizeExcelCell(inv.concepto || ''),
+    'Categoría': sanitizeExcelCell(inv.categoria || 'General'),
     'Base Imponible (€)': Number(inv.base_imponible.toFixed(2)),
     '% IVA': inv.tipo_iva < 0 ? 'Múltiple' : `${inv.tipo_iva}%`,
     'Cuota IVA (€)': Number(inv.cuota_iva.toFixed(2)),
@@ -136,7 +147,7 @@ export function generateGestoriaExcel(
     'Método Pago': inv.metodo_pago || 'Transferencia',
     'Estado': inv.estado_pago === 'pagada' ? 'Pagada' : 'Pendiente',
     'Enviada Asesoría': inv.informada_asesoria ? 'Sí' : 'No',
-    'Archivo Justificante': inv.archivo_nombre_original || '',
+    'Archivo Justificante': sanitizeExcelCell(inv.archivo_nombre_original || ''),
   });
 
   // Sheet 1: Emitidas (Ingresos)

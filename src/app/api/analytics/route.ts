@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAnalyticsData, getHuchaFiscal, getQuarterStats } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const ano = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();
     const trimestre = searchParams.get('trimestre') ? Number(searchParams.get('trimestre')) : undefined;

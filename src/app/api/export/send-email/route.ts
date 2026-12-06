@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendQuarterEmail } from '@/lib/email';
+import { requireApiAuth } from '@/lib/auth';
 import { saveSettings } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const body = await req.json();
     const ano = Number(body.ano) || new Date().getFullYear();
     const trimestre = Number(body.trimestre) || 0;

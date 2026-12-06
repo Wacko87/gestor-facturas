@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSubscriptionPriceAlerts, getYearOverYearComparison } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const anoActual = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();
     const anoAnterior = searchParams.get('anoAnterior') ? Number(searchParams.get('anoAnterior')) : anoActual - 1;

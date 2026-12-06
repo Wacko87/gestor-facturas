@@ -27,6 +27,19 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { username, password, website } = body;
+    const userKey = typeof username === 'string' && username.trim() ? `login_user_${username.trim().toLowerCase()}` : null;
+    if (userKey) {
+      const userRate = checkLoginRateLimit(userKey, 8, 15 * 60 * 1000);
+      if (!userRate.allowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Demasiados intentos fallidos para este usuario. Espera ${userRate.retryAfterSeconds || 60} segundos.`,
+          },
+          { status: 429 }
+        );
+      }
+    }
 
     // Protección anti-bots (honeypot): si un bot rellena el campo oculto, rechazar
     if (typeof website === 'string' && website.trim().length > 0) {
@@ -47,6 +60,7 @@ export async function POST(req: NextRequest) {
     const check = verifyCredentials(username, password);
     if (!check.success || !check.username) {
       const failInfo = recordFailedLogin(ip);
+      if (userKey) recordFailedLogin(userKey, 8, 15 * 60 * 1000);
       const remainingMsg = failInfo.isBlocked
         ? ` Acceso bloqueado durante ${failInfo.retryAfterSeconds} segundos.`
         : ` Te quedan ${failInfo.remainingAttempts} intento(s) antes del bloqueo temporal.`;
@@ -61,6 +75,7 @@ export async function POST(req: NextRequest) {
     }
 
     resetLoginRateLimit(ip);
+    if (userKey) resetLoginRateLimit(userKey);
 
     const token = await createSessionToken(check.username, undefined, check.tokenVersion || getStoredAuthTokenVersion(check.username));
     const response = NextResponse.json({

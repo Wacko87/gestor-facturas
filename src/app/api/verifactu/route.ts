@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireApiAuth } from '@/lib/auth';
 import { verifyLedgerIntegrity, sealInvoiceWithVeriFactu, getLastVeriFactuHash } from '@/lib/verifactu';
 import { getInvoiceById } from '@/lib/db';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const audit = verifyLedgerIntegrity();
     const lastHash = getLastVeriFactuHash();
 
@@ -24,6 +27,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const body = await req.json();
     const { action, invoiceId } = body;
 

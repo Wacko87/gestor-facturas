@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireApiAuth } from '@/lib/auth';
 import { createJob, listRecentJobs, getJobById, claimNextJob, updateJobProgress, completeJob, failJob } from '@/lib/queue';
 import { syncInvoicesFromImap } from '@/lib/imap';
 import { extractInvoiceWithGemini } from '@/lib/ai';
@@ -73,6 +74,8 @@ async function executeWorkerJob(jobId: string) {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireApiAuth(req);
+  if ('response' in auth) return auth.response;
   try {
     const jobs = listRecentJobs(25);
     return NextResponse.json({ success: true, jobs });
@@ -83,6 +86,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const body = await req.json();
     const { tipo, payload, prioridad, totalSteps, initialStep } = body;
 

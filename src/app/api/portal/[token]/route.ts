@@ -48,15 +48,18 @@ export async function GET(
     if (hasPin) {
       const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown-portal-client';
       const rateLimitKey = `portal_pin_${token}_${clientIp}`;
+      const tokenRateLimitKey = `portal_pin_token_${token}`;
 
-      // Check brute-force attempts
+      // Check brute-force attempts by IP and by token (mitigates X-Forwarded-For spoofing)
       const rateLimit = checkLoginRateLimit(rateLimitKey, 5, 15 * 60 * 1000);
-      if (!rateLimit.allowed) {
+      const tokenRateLimit = checkLoginRateLimit(tokenRateLimitKey, 10, 15 * 60 * 1000);
+      if (!rateLimit.allowed || !tokenRateLimit.allowed) {
+        const retryAfter = Math.max(rateLimit.retryAfterSeconds || 0, tokenRateLimit.retryAfterSeconds || 0);
         return NextResponse.json({
           success: false,
           requiresPin: true,
           authorized: false,
-          error: `Demasiados intentos incorrectos de PIN. Por favor, espera ${rateLimit.retryAfterSeconds} segundos antes de volver a intentarlo.`,
+          error: `Demasiados intentos incorrectos de PIN. Por favor, espera ${retryAfter} segundos antes de volver a intentarlo.`,
         }, { status: 429 });
       }
 
@@ -76,6 +79,7 @@ export async function GET(
       if (!pinMatches) {
         if (providedPin) {
           const failStatus = recordFailedLogin(rateLimitKey, 5, 15 * 60 * 1000);
+          recordFailedLogin(tokenRateLimitKey, 10, 15 * 60 * 1000);
           return NextResponse.json({
             success: true,
             requiresPin: true,
@@ -102,6 +106,7 @@ export async function GET(
 
       // PIN was correct, reset rate limit
       resetLoginRateLimit(rateLimitKey);
+      resetLoginRateLimit(tokenRateLimitKey);
     }
 
     // Authorized: increment visit counter

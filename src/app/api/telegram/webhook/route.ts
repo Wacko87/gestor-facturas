@@ -4,14 +4,11 @@ import path from 'path';
 import { getSettings, createInvoice } from '@/lib/db';
 import { extractInvoiceWithGemini } from '@/lib/ai';
 import { sendTelegramMessage, getTelegramFileBuffer, setTelegramWebhook, getTelegramWebhookInfo } from '@/lib/telegram';
-import { verifySessionToken, AUTH_COOKIE_NAME } from '@/lib/auth-token';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
-  const tokenCookie = req.cookies.get(AUTH_COOKIE_NAME)?.value;
-  const session = tokenCookie ? await verifySessionToken(tokenCookie) : { valid: false };
-  if (!session.valid) {
-    return NextResponse.json({ ok: false, error: 'No autorizado' }, { status: 401 });
-  }
+  const auth = await requireApiAuth(req);
+  if ('response' in auth) return auth.response;
 
   const settings = getSettings();
   if (!settings.telegram_bot_token) {

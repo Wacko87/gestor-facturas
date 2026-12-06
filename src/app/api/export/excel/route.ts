@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices, getQuarterStats } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 import { generateGestoriaExcel } from '@/lib/excel';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const ano = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();
     const trimestre = searchParams.get('trimestre') ? Number(searchParams.get('trimestre')) : 0;

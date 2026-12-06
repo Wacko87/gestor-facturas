@@ -1,23 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifySessionToken, AUTH_COOKIE_NAME, createSessionToken } from '@/lib/auth-token';
-import { getUserByUsername, verifyPassword, updateStoredCredentials } from '@/lib/auth';
+import { AUTH_COOKIE_NAME, createSessionToken } from '@/lib/auth-token';
+import { getUserByUsername, verifyPassword, updateStoredCredentials, verifyApiAuth } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
-    const token = req.cookies.get(AUTH_COOKIE_NAME)?.value;
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'No autorizado' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session.valid || !session.username) {
-      return NextResponse.json({ success: false, error: 'Sesión expirada' }, { status: 401 });
+    const auth = await verifyApiAuth(req);
+    if (!auth.valid || !auth.user) {
+      return NextResponse.json({ success: false, error: auth.error || 'Sesión expirada' }, { status: 401 });
     }
 
     const body = await req.json();
     const { current_password, new_username, new_password, confirm_password } = body;
 
-    const currentUser = getUserByUsername(session.username);
+    const currentUser = getUserByUsername(auth.user.username);
     if (!currentUser) {
       return NextResponse.json({ success: false, error: 'Usuario no encontrado' }, { status: 404 });
     }

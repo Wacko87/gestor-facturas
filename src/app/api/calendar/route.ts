@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCalendarEvents } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const tipo = searchParams.get('tipo') as 'emitida' | 'recibida' | null || undefined;
     const ano = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();

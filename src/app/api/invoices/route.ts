@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices, getInvoicesPaginated, createInvoice, getQuarterStats, checkDuplicateInvoice } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
+import { isAllowedInvoiceFilePath } from '@/lib/storage';
 import { Invoice } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const tipo = searchParams.get('tipo') || undefined;
     const ano = searchParams.get('ano') ? Number(searchParams.get('ano')) : new Date().getFullYear();
@@ -50,7 +54,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
+
     const body = await req.json();
+
+    if (body.archivo_ruta && !isAllowedInvoiceFilePath(body.archivo_ruta)) {
+      return NextResponse.json(
+        { success: false, error: 'Ruta de archivo no permitida.' },
+        { status: 400 }
+      );
+    }
 
     if (!body.numero_factura || !body.fecha || !body.emisor_nombre || !body.emisor_cif) {
       return NextResponse.json(

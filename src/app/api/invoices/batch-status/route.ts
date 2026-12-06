@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { batchMarkInvoicesReported, markQuarterInvoicesReported } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const body = await req.json();
     const informada = body.informada !== false;
 

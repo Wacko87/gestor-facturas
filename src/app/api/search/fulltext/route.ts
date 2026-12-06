@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { searchFullTextInInvoices } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { searchParams } = new URL(req.url);
     const query = searchParams.get('q') || '';
 

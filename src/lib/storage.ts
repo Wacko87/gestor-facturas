@@ -10,6 +10,28 @@ export function getStorageRoot(): string {
   return path.join(process.cwd(), 'storage');
 }
 
+/**
+ * Verifies that a relative or absolute path resolves strictly inside storage/ or uploads/.
+ */
+export function isAllowedInvoiceFilePath(relOrAbsPath: string): boolean {
+  if (!relOrAbsPath || typeof relOrAbsPath !== 'string') return false;
+  const cwd = process.cwd();
+  const storageRoot = getStorageRoot();
+  const defaultStorage = path.resolve(cwd, 'storage');
+  const uploadsDir = path.resolve(cwd, 'uploads');
+
+  const candidate = path.isAbsolute(relOrAbsPath)
+    ? relOrAbsPath
+    : path.join(cwd, relOrAbsPath);
+  const resolved = path.resolve(candidate);
+
+  return (
+    resolved.startsWith(storageRoot + path.sep) ||
+    resolved.startsWith(defaultStorage + path.sep) ||
+    resolved.startsWith(uploadsDir + path.sep)
+  );
+}
+
 export function sanitizePathSegment(str: string): string {
   if (!str) return 'Sin_Nombre';
   return str
@@ -88,6 +110,11 @@ export function organizeInvoiceFile(
     }
   }
 
+  if (!isAllowedInvoiceFilePath(currentFullPath)) {
+    console.warn(`[SEGURIDAD] Bloqueado intento de mover archivo fuera de storage/uploads: ${currentRelOrAbsPath}`);
+    return currentRelOrAbsPath;
+  }
+
   const targetRelPath = computeOrganizedRelativePath(invoice);
   const targetFullPath = path.join(process.cwd(), targetRelPath);
 
@@ -148,6 +175,10 @@ export function deleteInvoiceFile(relPath: string | null | undefined): void {
   const fullPath = path.isAbsolute(relPath)
     ? relPath
     : path.join(process.cwd(), relPath);
+  if (!isAllowedInvoiceFilePath(fullPath)) {
+    console.warn(`[SEGURIDAD] Bloqueado intento de borrar archivo fuera de storage/uploads: ${relPath}`);
+    return;
+  }
   if (fs.existsSync(fullPath)) {
     try {
       fs.unlinkSync(fullPath);

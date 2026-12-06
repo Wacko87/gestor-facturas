@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getInvoiceById, updateInvoice, deleteInvoice, getSettings } from '@/lib/db';
+import { requireApiAuth } from '@/lib/auth';
+import { isAllowedInvoiceFilePath } from '@/lib/storage';
 import { auditInvoiceLegality } from '@/lib/fiscalAudit';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { id } = await params;
     const invoice = getInvoiceById(Number(id));
     if (!invoice) {
@@ -26,8 +30,18 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
+
+    if (body.archivo_ruta && !isAllowedInvoiceFilePath(body.archivo_ruta)) {
+      return NextResponse.json(
+        { success: false, error: 'Ruta de archivo no permitida.' },
+        { status: 400 }
+      );
+    }
 
     const numFields = ['base_imponible', 'cuota_iva', 'cuota_irpf', 'total'] as const;
     for (const f of numFields) {
@@ -74,6 +88,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const { id } = await params;
     const force = req.nextUrl.searchParams.get('force') === 'true';
     const success = deleteInvoice(Number(id), force);

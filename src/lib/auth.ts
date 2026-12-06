@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from './db';
 import { createSessionToken, verifySessionToken, AUTH_COOKIE_NAME } from './auth-token';
 import { AppUser } from './types';
@@ -333,4 +333,23 @@ export async function requireAdminAuth(req: NextRequest): Promise<{ ok: boolean;
     return { ok: false, status: 403, error: 'Solo el administrador principal puede realizar esta acción.' };
   }
   return { ok: true, status: 200 };
+}
+
+/**
+ * Convenience guard for API Route Handlers: enforces stateful session verification
+ * (HMAC + SQLite user existence + token_version) and returns a 401 NextResponse on failure.
+ */
+export async function requireApiAuth(
+  req: NextRequest
+): Promise<{ user: AppUser } | { response: NextResponse }> {
+  const auth = await verifyApiAuth(req);
+  if (!auth.valid || !auth.user) {
+    return {
+      response: NextResponse.json(
+        { success: false, error: auth.error || 'No autorizado' },
+        { status: 401 }
+      ),
+    };
+  }
+  return { user: auth.user };
 }

@@ -3,10 +3,13 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { extractInvoiceWithGemini } from '@/lib/ai';
+import { requireApiAuth } from '@/lib/auth';
 import { getCachedOcr, saveCachedOcr } from '@/lib/ocr-cache';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if ('response' in auth) return auth.response;
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const rawApiKey = formData.get('apiKey') as string | null;

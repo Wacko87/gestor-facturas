@@ -1,10 +1,13 @@
 import { NextRequest } from 'next/server';
+import { requireApiAuth } from '@/lib/auth';
 import { getJobById, jobEvents } from '@/lib/queue';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireApiAuth(req);
+  if ('response' in auth) return auth.response;
   const { id } = await params;
   const initialJob = getJobById(id);
 
