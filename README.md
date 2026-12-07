@@ -2,63 +2,80 @@
 
 # 🧾 Gestor de Facturas
 
-**Plataforma full-stack de gestión documental, contabilidad fiscal y automatización con IA para autónomos y pymes.**
+**Plataforma self-hosted de gestión documental, OCR con IA, fiscalidad Verifactu y portal para asesoría.**
 
-![Next.js](https://img.shields.io/badge/Next.js-16.4-black?style=for-the-badge&logo=next.js)
+[![Web / Docs](https://img.shields.io/badge/GitHub%20Pages-Live-10B981?style=for-the-badge&logo=githubpages&logoColor=white)](https://wacko87.github.io/gestor-facturas/)
+![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=for-the-badge&logo=next.js)
 ![React](https://img.shields.io/badge/React-19.3-149ECA?style=for-the-badge&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
+[🌐 Ver página del proyecto](https://wacko87.github.io/gestor-facturas/) · [🚀 Puesta en marcha](#-puesta-en-marcha-rápida-local) · [🔐 Seguridad](#-arquitectura-de-seguridad) · [🐳 Docker](#-despliegue-con-docker)
+
 </div>
+
+---
+
+## 🧭 Arquitectura del sistema
+
+```mermaid
+flowchart LR
+    subgraph Ingesta["📥 Ingesta Multicanal"]
+        WEB["Subida Web<br/>(PDF / Imagen)"]
+        IMAP["Correo IMAP<br/>(imapflow)"]
+        TG["Bot Telegram<br/>(Webhook)"]
+    end
+
+    subgraph Core["⚙️ Next.js 16 App Router + Seguridad"]
+        AUTH["Middleware + Auth<br/>(HMAC-SHA256 / PBKDF2 210k)"]
+        OCR["OCR & Auditoría IA<br/>(Google Gemini + Caché SHA-256)"]
+        VF["Verifactu & Fiscalidad<br/>(Semáforo Deducibilidad)"]
+    end
+
+    subgraph Data["💾 Persistencia Local"]
+        DB[("SQLite (WAL)<br/>facturas.sqlite")]
+        FS["Almacén Organizado<br/>storage/{Año}/{Trimestre}"]
+    end
+
+    subgraph Salida["📤 Salida y Asesoría"]
+        PORTAL["Portal Asesoría<br/>(Enlace + PIN HttpOnly)"]
+        EXP["Excel · ZIP · ContaSOL<br/>+ Envío SMTP"]
+    end
+
+    WEB & IMAP & TG --> AUTH --> OCR --> VF
+    VF --> DB & FS
+    DB & FS --> PORTAL & EXP
+```
 
 ---
 
 ## ✨ Características principales
 
-- **🤖 OCR y Auditoría Fiscal con IA (Google Gemini):** Extracción automática de emisor, NIF/CIF, fechas, base imponible, IVA, IRPF y desglose de líneas desde PDFs o imágenes, con caché por hash SHA-256 para evitar reprocesamientos.
-- **🚦 Semáforo de Deducibilidad y Verifactu:** Evaluación automática de deducibilidad fiscal (factura completa vs. ticket simplificado) y soporte de trazabilidad/encadenamiento Verifactu.
-- **📥 Ingesta Multicanal:**
-  - Subida directa desde la interfaz web con validación real de *magic bytes* (`PDF`, `JPG`, `PNG`, `WEBP`).
-  - Sincronización automática de bandeja de entrada por **IMAP**.
-  - **Bot de Telegram** vía webhook para enviar tickets o facturas desde el móvil.
-- **📊 Dashboard, Analíticas y Calendario Fiscal:** Evolución de flujo de caja, comparativas interanuales (YoY), control de vencimientos y estado de pagos.
-- **🔗 Portal Seguro para Asesoría:** Generación de enlaces temporales por año/trimestre con protección opcional por **PIN**, expiración automática, contador de visitas y descarga restringida al periodo autorizado.
-- **📤 Exportación Contable:** Generación de informes en **Excel (`.xlsx`)**, paquetes **ZIP**, exportación compatible con **ContaSOL** y envío directo por correo **SMTP**.
-
----
-
-## 🛠️ Stack tecnológico
-
-| Capa | Tecnología |
+| Módulo | Capacidades |
 | :--- | :--- |
-| **Framework** | Next.js 16 (App Router + Turbopack) |
-| **Frontend** | React 19, Tailwind CSS, Lucide Icons |
-| **Base de datos** | SQLite (`better-sqlite3` en modo WAL) |
-| **Inteligencia Artificial** | `@google/genai` (Gemini) |
-| **Correo y mensajería** | `imapflow`, `mailparser`, `nodemailer`, Telegram Bot API |
-| **Exportación** | `xlsx`, `archiver` |
-| **Validación** | Zod |
+| **🤖 OCR con Google Gemini** | Extracción automática de proveedor, NIF/CIF, fechas, base imponible, IVA, IRPF y desglose de líneas. Caché instantánea por hash `SHA-256` y cuota por usuario. |
+| **🚦 Auditoría Fiscal y Verifactu** | Semáforo automático de deducibilidad (factura completa vs. ticket simplificado) y encadenamiento criptográfico conforme a Verifactu. |
+| **📥 Ingesta Automática** | Subida web con validación real de *magic bytes*, sincronización de buzón **IMAP** y recepción de tickets desde **Telegram**. |
+| **📊 Analíticas y Calendario** | Evolución de flujo de caja, comparativas interanuales (YoY), alertas de suscripciones y calendario de vencimientos. |
+| **🔗 Portal para Asesoría** | Enlaces temporales por año/trimestre con caducidad, protección por **PIN** en cookie `HttpOnly` y descarga restringida al periodo autorizado. |
+| **📤 Exportación Contable** | Libros en **Excel (`.xlsx`)** sanitizados contra inyección de fórmulas, paquetes **ZIP**, formato **ContaSOL** y envío directo por **SMTP**. |
 
 ---
 
-## 🔐 Seguridad integrada
+## 🔐 Arquitectura de seguridad
 
-- **Sesiones firmadas con HMAC-SHA256** (`Web Crypto API`) en cookies `HttpOnly` y `SameSite=Lax`.
-- **Revocación instantánea de sesiones** mediante `token_version` en SQLite (`verifyApiAuth` / `requireAdminAuth`).
-- **Protección contra fuerza bruta** (*rate limiting*) en login y validación de PIN del portal de asesoría, además de campo *honeypot* anti-bots.
-- **Aislamiento de archivos** en `/api/files/` con prevención de *path traversal*, validación de extensión y comprobación de pertenencia al periodo autorizado.
-- **Cabeceras de seguridad HTTP:** `Content-Security-Policy`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` y `Referrer-Policy`.
+- **Autenticación y contraseñas:** Hash **PBKDF2-SHA512** (`210.000` iteraciones con rehash automático), cookies `HttpOnly` + `SameSite=Lax` firmadas con `HMAC-SHA256` y revocación stateful en SQLite (`token_version`).
+- **Control de abuso:** Rate limiting por IP, por usuario y por token en login, PIN del portal y OCR; campo *honeypot* anti-bots y logging estructurado de eventos de seguridad.
+- **Protección de archivos y datos:** Validación de *magic bytes* (`PDF`, `JPEG`, `PNG`, `WEBP`), sandbox estricto de rutas en `storage/` y `uploads/`, consultas SQLite parametrizadas y lista blanca en ajustes.
+- **Cabeceras HTTP:** `Strict-Transport-Security` (HSTS), `Content-Security-Policy`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` y `Referrer-Policy`.
+
+Consulta [SECURITY.md](./SECURITY.md) para más detalles.
 
 ---
 
 ## 🚀 Puesta en marcha rápida (Local)
 
-### 1. Requisitos previos
-- Node.js 22+
-- npm
-
-### 2. Instalación y configuración
 ```bash
 git clone https://github.com/Wacko87/gestor-facturas.git
 cd gestor-facturas
@@ -66,23 +83,23 @@ npm install
 cp .env.example .env
 ```
 
-Edita `.env` y define al menos un `AUTH_SECRET` seguro (mínimo 32 bytes):
+Configura un `AUTH_SECRET` aleatorio de al menos 32 bytes en `.env`:
+
 ```bash
 openssl rand -hex 32
 ```
 
-### 3. Arrancar en desarrollo
-```bash
-npm run dev
-```
-La aplicación estará disponible en `http://localhost:3000`. Si no defines `ADMIN_INITIAL_PASSWORD`, en el primer arranque se generará una contraseña temporal para el usuario inicial que se mostrará en la consola del servidor.
+Arranca en modo desarrollo o compila para producción:
 
-### 4. Compilación para producción
 ```bash
-npx tsc --noEmit
-npm run build
-npm run start
+# Desarrollo
+npm run dev
+
+# Producción
+npx tsc --noEmit && npm run build && npm run start
 ```
+
+> **Nota:** Si no defines `ADMIN_INITIAL_PASSWORD` en `.env`, en el primer arranque se generará automáticamente una contraseña temporal para el usuario inicial visible en la consola del servidor.
 
 ---
 
@@ -94,7 +111,7 @@ docker run -d \
   --name gestor-facturas \
   -p 3000:3000 \
   -e NODE_ENV=production \
-  -e AUTH_SECRET="tu_clave_aleatoria_de_32_bytes" \
+  -e AUTH_SECRET="$(openssl rand -hex 32)" \
   -e DB_PATH=/app/data/facturas.sqlite \
   -e STORAGE_PATH=/app/storage \
   -v $(pwd)/data:/app/data \
@@ -111,7 +128,7 @@ docker run -d \
 ```text
 src/
 ├── app/
-│   ├── api/            # Endpoints REST (facturas, OCR, exportación, portal, auth, webhook)
+│   ├── api/            # Endpoints REST protegidos (facturas, OCR, export, portal, auth, webhook)
 │   ├── analytics/      # Analíticas e informes YoY
 │   ├── calendar/       # Calendario de vencimientos y trimestres
 │   ├── export/         # Exportación Excel, ZIP, ContaSOL y envío por email
@@ -121,6 +138,6 @@ src/
 │   ├── settings/       # Configuración de empresa, IA, SMTP, IMAP y Telegram
 │   └── upload/         # Subida y extracción OCR asistida por IA
 ├── components/         # Componentes UI compartidos y modales
-├── lib/                # Base de datos SQLite, auth, IA, colas, Verifactu y almacenamiento
+├── lib/                # SQLite WAL, auth, IA, colas, Verifactu, Excel y almacenamiento
 └── middleware.ts       # Control de rutas, métodos HTTP y protección de sesión
 ```
