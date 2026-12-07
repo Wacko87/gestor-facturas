@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestor de Facturas — Documentación, OCR con IA y Fiscalidad</title>
-  <meta name="description" content="Plataforma self-hosted de gestión documental, OCR con Google Gemini, control fiscal Verifactu y portal seguro para asesoría." />
+  <title>Gestor de Facturas — Plataforma Documental, OCR con IA y Fiscalidad</title>
+  <meta name="description" content="Plataforma self-hosted en Next.js 16 y SQLite WAL con OCR mediante Google Gemini, Verifactu, ingesta IMAP/Telegram y portal seguro para asesoría." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -26,61 +26,88 @@
 
   <!-- Navbar -->
   <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-      <a href="#" class="flex items-center gap-2.5 font-bold text-slate-100 tracking-tight">
-        <span class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-sm">GF</span>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#" class="flex items-center gap-2.5 font-bold text-slate-100 tracking-tight shrink-0">
+        <span class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xs font-mono">GF</span>
         <span>Gestor de Facturas</span>
       </a>
-      <nav class="hidden sm:flex items-center gap-6 text-sm text-slate-400">
+      <nav class="hidden md:flex items-center gap-6 text-sm text-slate-400">
+        <a href="#arquitectura" class="hover:text-white transition-colors">Arquitectura</a>
         <a href="#funciones" class="hover:text-white transition-colors">Funciones</a>
         <a href="#seguridad" class="hover:text-white transition-colors">Seguridad</a>
         <a href="#despliegue" class="hover:text-white transition-colors">Despliegue</a>
       </nav>
-      <a href="https://github.com/Wacko87/gestor-facturas" target="_blank" rel="noreferrer"
-         class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-100 transition-colors">
-        Ver en GitHub
-      </a>
+      <div class="flex items-center gap-2.5">
+        <a href="https://github.com/Wacko87/gestor-facturas" target="_blank" rel="noreferrer"
+           class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-100 transition-colors">
+          GitHub
+        </a>
+        <a href="#despliegue"
+           class="hidden sm:inline-flex items-center px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors">
+          Instalar
+        </a>
+      </div>
     </div>
   </header>
 
-  <!-- Hero -->
+  <!-- Hero + Interactive Preview -->
   <section class="relative overflow-hidden border-b border-slate-800/80">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-20 sm:py-28 grid lg:grid-cols-12 gap-12 items-center">
-      <div class="lg:col-span-7 space-y-6">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 grid lg:grid-cols-12 gap-12 items-center">
+      <div class="lg:col-span-6 space-y-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-semibold tracking-wide">
           Next.js 16 · SQLite WAL · Google Gemini · Docker
         </div>
         <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
-          Control documental y fiscal self-hosted, sin hojas de cálculo manuales.
+          Control documental y fiscal self-hosted, listo para producción.
         </h1>
-        <p class="text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl">
-          Centraliza facturas recibidas y emitidas desde la web, correo IMAP o Telegram. Extrae importes e impuestos con IA, audita la deducibilidad y comparte cada trimestre con tu asesoría mediante enlaces protegidos por PIN.
+        <p class="text-base sm:text-lg text-slate-400 leading-relaxed">
+          Centraliza facturas recibidas y emitidas desde la web, correo IMAP o Telegram. Extrae datos con Gemini AI, audita deducibilidad y Verifactu, y entrega cada trimestre a tu asesoría sin exponer tu servidor.
         </p>
-        <div class="flex flex-wrap gap-3 pt-2">
+        <div class="flex flex-wrap gap-3 pt-1">
           <a href="#despliegue" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors">
             Arrancar con Docker
           </a>
-          <a href="#funciones" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold transition-colors">
-            Explorar arquitectura
+          <a href="https://github.com/Wacko87/gestor-facturas" target="_blank" rel="noreferrer" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-semibold transition-colors">
+            Ver código fuente
           </a>
+        </div>
+        <div class="grid grid-cols-3 gap-4 pt-4 border-t border-slate-800/80 text-xs">
+          <div>
+            <p class="font-bold text-white text-base">PBKDF2 210k</p>
+            <p class="text-slate-500">Hash + HMAC-SHA256</p>
+          </div>
+          <div>
+            <p class="font-bold text-white text-base">SHA-256</p>
+            <p class="text-slate-500">Caché OCR + Verifactu</p>
+          </div>
+          <div>
+            <p class="font-bold text-white text-base">0 Cloud DB</p>
+            <p class="text-slate-500">100% SQLite local</p>
+          </div>
         </div>
       </div>
 
-      <!-- Mockup Preview Card -->
-      <div class="lg:col-span-5">
+      <!-- Interactive Module Preview -->
+      <div class="lg:col-span-6">
         <div class="rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+          <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900">
             <div class="flex items-center gap-1.5">
               <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
               <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
               <span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span>
             </div>
-            <span class="text-[11px] font-mono text-slate-500">Resumen Trimestral · T4</span>
+            <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px]">
+              <button onclick="switchPreview('resumen')" id="tab-resumen" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold cursor-pointer transition-colors">Resumen</button>
+              <button onclick="switchPreview('ocr')" id="tab-ocr" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer transition-colors">OCR IA</button>
+              <button onclick="switchPreview('portal')" id="tab-portal" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer transition-colors">Portal</button>
+            </div>
           </div>
-          <div class="p-5 space-y-4">
+
+          <!-- Panel 1: Resumen -->
+          <div id="panel-resumen" class="p-5 space-y-4">
             <div class="grid grid-cols-2 gap-3">
               <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Base Deducible</p>
+                <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Base Deducible T4</p>
                 <p class="text-xl font-bold text-white mt-1 whitespace-nowrap">14.280,50 €</p>
               </div>
               <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
@@ -88,58 +115,127 @@
                 <p class="text-xl font-bold text-emerald-400 mt-1 whitespace-nowrap">2.998,90 €</p>
               </div>
             </div>
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs">
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
                 <div>
                   <p class="font-semibold text-slate-200">Factura #2026-0412</p>
-                  <p class="text-slate-500">OCR Gemini · Hash SHA-256</p>
+                  <p class="text-slate-500">Suministros · Verifactu encadenada</p>
                 </div>
                 <span class="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 font-semibold whitespace-nowrap shrink-0">100% Deducible</span>
               </div>
-              <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs">
+              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
                 <div>
-                  <p class="font-semibold text-slate-200">Portal Asesoría · 2026 T4</p>
-                  <p class="text-slate-500">Enlace temporal con PIN</p>
+                  <p class="font-semibold text-slate-200">Exportación ContaSOL / Excel</p>
+                  <p class="text-slate-500">Libros IVR / IVS sanitizados</p>
                 </div>
-                <span class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-300 font-mono">Activo</span>
+                <span class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-300 font-mono whitespace-nowrap shrink-0">Listo</span>
               </div>
             </div>
+          </div>
+
+          <!-- Panel 2: OCR IA -->
+          <div id="panel-ocr" class="p-5 space-y-4 hidden">
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <p class="font-semibold text-slate-200">Validación de archivo</p>
+                <p class="text-slate-500">Magic bytes PDF/JPG/PNG/WEBP · Máx 25 MB</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 font-mono">SHA-256</span>
+            </div>
+            <pre class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed">{
+  "emisor": "Proveedor Ejemplo S.L.",
+  "cif": "B12345678",
+  "base_imponible": 420.00,
+  "iva_21": 88.20,
+  "deducibilidad": "total"
+}</pre>
+          </div>
+
+          <!-- Panel 3: Portal -->
+          <div id="panel-portal" class="p-5 space-y-4 hidden">
+            <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">Enlace de asesoría</span>
+                <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">Activo · T4</span>
+              </div>
+              <p class="font-mono text-slate-200 truncate">/portal/7f9c...a41b</p>
+            </div>
+            <ul class="space-y-2 text-xs text-slate-300">
+              <li class="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span>PIN en cookie HttpOnly</span>
+                <span class="text-emerald-400 font-mono">x-portal-pin</span>
+              </li>
+              <li class="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span>Descarga aislada al periodo</span>
+                <span class="text-emerald-400 font-mono">Año + Trimestre</span>
+              </li>
+            </ul>
           </div>
         </div>
       </div>
     </div>
   </section>
 
+  <!-- Architecture Flow -->
+  <section id="arquitectura" class="max-w-6xl mx-auto px-4 sm:px-6 py-16 border-b border-slate-800/80">
+    <div class="mb-10">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">Arquitectura de extremo a extremo</h2>
+      <p class="text-slate-400 mt-2 text-sm sm:text-base">Todo el procesamiento y almacenamiento ocurre en tu propia instancia sin depender de bases de datos externas.</p>
+    </div>
+    <div class="grid md:grid-cols-4 gap-4 text-sm">
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800">
+        <p class="text-xs font-mono text-emerald-400 mb-2">01 · INGESTA</p>
+        <h3 class="font-semibold text-white mb-1">Web, IMAP y Telegram</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">Subida directa, lectura automática de correo o envío de tickets por bot privado.</p>
+      </div>
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800">
+        <p class="text-xs font-mono text-emerald-400 mb-2">02 · EXTRACCIÓN</p>
+        <h3 class="font-semibold text-white mb-1">Gemini AI + Caché</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">Desglose de líneas, auditoría de deducibilidad y reutilización por hash SHA-256.</p>
+      </div>
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800">
+        <p class="text-xs font-mono text-emerald-400 mb-2">03 · PERSISTENCIA</p>
+        <h3 class="font-semibold text-white mb-1">SQLite WAL + Storage</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">Base local indexada con encadenamiento Verifactu y archivo ordenado por trimestre.</p>
+      </div>
+      <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800">
+        <p class="text-xs font-mono text-emerald-400 mb-2">04 · SALIDA</p>
+        <h3 class="font-semibold text-white mb-1">Asesoría y Contabilidad</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">Portal con PIN, libros Excel, paquetes ZIP, formato ContaSOL y envío SMTP.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- Features -->
-  <section id="funciones" class="max-w-6xl mx-auto px-4 sm:px-6 py-20">
-    <div class="mb-12">
+  <section id="funciones" class="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+    <div class="mb-10">
       <h2 class="text-2xl sm:text-3xl font-bold text-white">Diseñado para el flujo fiscal real</h2>
-      <p class="text-slate-400 mt-2 max-w-2xl">Desde la captura del ticket hasta el envío trimestral al gestor, todo queda indexado en SQLite local.</p>
+      <p class="text-slate-400 mt-2 text-sm sm:text-base">Desde la captura del ticket hasta el cierre trimestral.</p>
     </div>
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">OCR con Gemini + Caché</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Extrae proveedor, NIF, base, IVA, IRPF y líneas de producto. Reutiliza resultados mediante hash SHA-256.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Extrae proveedor, NIF, base, IVA, IRPF y líneas de producto con límite de cuota por usuario.</p>
       </div>
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">Ingesta IMAP y Telegram</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Sincroniza facturas desde tu buzón de correo o reenvía fotos de tickets al bot privado de Telegram.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Sincroniza facturas desde tu buzón o reenvía fotos al webhook privado de Telegram.</p>
       </div>
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">Semáforo y Verifactu</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Clasificación automática de deducibilidad y trazabilidad de registros conforme a Verifactu.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Clasificación de deducibilidad y trazabilidad criptográfica de registros emitidos.</p>
       </div>
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">Portal para Asesoría</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Comparte un trimestre concreto mediante enlace mágico con caducidad y PIN de acceso.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Comparte un trimestre concreto con caducidad y PIN protegido en cookie HttpOnly.</p>
       </div>
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">Exportación Contable</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Descarga libros en Excel, archivos ZIP por trimestre, formato ContaSOL o envío por SMTP.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Libros Excel sanitizados contra inyección de fórmulas, ZIP, ContaSOL y SMTP.</p>
       </div>
       <div class="p-6 rounded-2xl bg-slate-900/60 border border-slate-800">
         <h3 class="font-semibold text-white mb-2">Analíticas y Calendario</h3>
-        <p class="text-sm text-slate-400 leading-relaxed">Flujo de caja mensual, comparativas interanuales (YoY) y control de vencimientos de pago.</p>
+        <p class="text-sm text-slate-400 leading-relaxed">Flujo de caja mensual, comparativas interanuales (YoY) y control de vencimientos.</p>
       </div>
     </div>
   </section>
@@ -148,33 +244,40 @@
   <section id="seguridad" class="border-y border-slate-800/80 bg-slate-900/30">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-16 grid md:grid-cols-2 gap-10 items-center">
       <div>
-        <h2 class="text-2xl font-bold text-white">Seguridad pensada para autoalojamiento</h2>
+        <h2 class="text-2xl font-bold text-white">Endurecimiento AppSec verificado</h2>
         <p class="text-sm text-slate-400 mt-3 leading-relaxed">
-          Tus facturas y datos fiscales nunca salen de tu servidor salvo cuando envías un documento al OCR configurado.
+          Diseñado bajo principio de mínimo privilegio, validación estricta en servidor y aislamiento completo de archivos y sesiones.
         </p>
       </div>
       <ul class="space-y-3 text-sm text-slate-300">
-        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Cookies <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">HttpOnly</code> firmadas con HMAC-SHA256 y revocación por <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">token_version</code>.</span></li>
-        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Validación real de <em>magic bytes</em> en subidas (PDF, JPEG, PNG, WEBP).</span></li>
-        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Rate limiting en login y en PIN del portal de asesoría.</span></li>
-        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Aislamiento estricto de rutas en la descarga de adjuntos.</span></li>
+        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Hash <strong>PBKDF2-SHA512</strong> (210.000 iteraciones), cookies <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">HttpOnly</code> HMAC-SHA256 y revocación por <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">token_version</code>.</span></li>
+        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Validación real de <em>magic bytes</em> y sandbox estricto en <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">storage/</code> y <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">uploads/</code>.</span></li>
+        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Rate limiting por IP, usuario y token en login, PIN del portal y llamadas OCR.</span></li>
+        <li class="flex items-start gap-2.5"><span class="text-emerald-400 font-bold shrink-0">✓</span><span>Cabeceras HSTS, CSP, <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">X-Frame-Options</code>, <code class="font-mono text-xs bg-slate-800 px-1.5 py-0.5 rounded">nosniff</code> y registro de eventos de seguridad.</span></li>
       </ul>
     </div>
   </section>
 
   <!-- Deploy -->
-  <section id="despliegue" class="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+  <section id="despliegue" class="max-w-6xl mx-auto px-4 sm:px-6 py-16">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
       <div>
-        <h2 class="text-2xl font-bold text-white">Despliegue rápido con Docker</h2>
-        <p class="text-sm text-slate-400 mt-1">Persiste la base de datos SQLite y los documentos adjuntos en volúmenes locales.</p>
+        <h2 class="text-2xl font-bold text-white">Puesta en marcha</h2>
+        <p class="text-sm text-slate-400 mt-1">Elige entre despliegue con Docker o ejecución local en Node.js 22+.</p>
       </div>
-      <button id="copy-btn" onclick="copyDocker()"
-              class="self-start px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer">
-        Copiar comando
-      </button>
+      <div class="flex items-center gap-2">
+        <div class="flex bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs">
+          <button onclick="switchDeploy('docker')" id="btn-docker" class="px-3 py-1 rounded-md bg-emerald-600 text-white font-semibold cursor-pointer">Docker</button>
+          <button onclick="switchDeploy('local')" id="btn-local" class="px-3 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer">Local</button>
+        </div>
+        <button id="copy-btn" onclick="copyCmd()"
+                class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer">
+          Copiar
+        </button>
+      </div>
     </div>
-    <pre id="docker-cmd" class="p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto text-xs sm:text-sm font-mono text-emerald-300 leading-relaxed">docker build -t gestor-facturas:latest .
+
+    <pre id="cmd-docker" class="p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto text-xs sm:text-sm font-mono text-emerald-300 leading-relaxed">docker build -t gestor-facturas:latest .
 docker run -d \
   --name gestor-facturas \
   -p 3000:3000 \
@@ -187,19 +290,47 @@ docker run -d \
   -v $(pwd)/uploads:/app/uploads \
   --restart unless-stopped \
   gestor-facturas:latest</pre>
+
+    <pre id="cmd-local" class="hidden p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto text-xs sm:text-sm font-mono text-emerald-300 leading-relaxed">git clone https://github.com/Wacko87/gestor-facturas.git
+cd gestor-facturas
+npm install
+cp .env.example .env
+# Añade AUTH_SECRET="$(openssl rand -hex 32)" en .env
+npm run dev</pre>
   </section>
 
   <footer class="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500">
-    Gestor de Facturas · Next.js 16 + SQLite · Ejemplo estático para GitHub Pages
+    Gestor de Facturas · Next.js 16 + SQLite WAL · <a href="https://github.com/Wacko87/gestor-facturas" target="_blank" rel="noreferrer" class="text-slate-400 hover:text-white underline">GitHub</a>
   </footer>
 
   <script>
-    function copyDocker() {
-      const text = document.getElementById('docker-cmd').innerText;
+    let activeDeploy = 'docker';
+    function switchPreview(tab) {
+      ['resumen', 'ocr', 'portal'].forEach((id) => {
+        document.getElementById('panel-' + id).classList.toggle('hidden', id !== tab);
+        const btn = document.getElementById('tab-' + id);
+        btn.className = id === tab
+          ? 'px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold cursor-pointer transition-colors'
+          : 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer transition-colors';
+      });
+    }
+    function switchDeploy(mode) {
+      activeDeploy = mode;
+      document.getElementById('cmd-docker').classList.toggle('hidden', mode !== 'docker');
+      document.getElementById('cmd-local').classList.toggle('hidden', mode !== 'local');
+      document.getElementById('btn-docker').className = mode === 'docker'
+        ? 'px-3 py-1 rounded-md bg-emerald-600 text-white font-semibold cursor-pointer'
+        : 'px-3 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer';
+      document.getElementById('btn-local').className = mode === 'local'
+        ? 'px-3 py-1 rounded-md bg-emerald-600 text-white font-semibold cursor-pointer'
+        : 'px-3 py-1 rounded-md text-slate-400 hover:text-white font-semibold cursor-pointer';
+    }
+    function copyCmd() {
+      const text = document.getElementById('cmd-' + activeDeploy).innerText;
       navigator.clipboard.writeText(text).then(() => {
         const btn = document.getElementById('copy-btn');
         btn.textContent = '¡Copiado!';
-        setTimeout(() => { btn.textContent = 'Copiar comando'; }, 2000);
+        setTimeout(() => { btn.textContent = 'Copiar'; }, 2000);
       });
     }
   </script>
