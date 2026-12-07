@@ -35,9 +35,9 @@ export async function POST(req: NextRequest) {
 
     // If changing password, verify new password matches confirmation
     if (new_password) {
-      if (new_password.length < 4) {
+      if (new_password.length < 10) {
         return NextResponse.json(
-          { success: false, error: 'La nueva contraseña debe tener al menos 4 caracteres.' },
+          { success: false, error: 'La nueva contraseña debe tener al menos 10 caracteres.' },
           { status: 400 }
         );
       }

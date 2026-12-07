@@ -9,16 +9,34 @@ export { createSessionToken, verifySessionToken, AUTH_COOKIE_NAME };
 const DEFAULT_USERNAME = process.env.ADMIN_INITIAL_USERNAME || 'admin';
 const DEFAULT_PASSWORD = process.env.ADMIN_INITIAL_PASSWORD || '';
 
-export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
-  const s = salt || crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, s, 10000, 64, 'sha512').toString('hex');
-  return { hash, salt: s };
+const PBKDF2_ITERATIONS = 210000;
+const PBKDF2_PREFIX = 'pbkdf2_210000$';
+const MIN_PASSWORD_LENGTH = 10;
+
+export function logSecurityEvent(event: string, details: Record<string, unknown> = {}): void {
+  console.warn(JSON.stringify({ ts: new Date().toISOString(), level: 'SECURITY', event, ...details }));
 }
 
-export function verifyPassword(password: string, hash: string, salt: string): boolean {
+export function safeErrorMessage(err: unknown, fallback: string = 'Error interno del servidor.'): string {
+  if (process.env.NODE_ENV === 'production') {
+    return fallback;
+  }
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
+  const s = salt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.pbkdf2Sync(password, s, PBKDF2_ITERATIONS, 64, 'sha512').toString('hex');
+  return { hash: `${PBKDF2_PREFIX}${derived}`, salt: s };
+}
+
+export function verifyPassword(password: string, storedHash: string, salt: string): boolean {
   try {
-    const result = crypto.pbkdf2Sync(password, salt, 10000, 64, 'sha512').toString('hex');
-    return crypto.timingSafeEqual(Buffer.from(result, 'hex'), Buffer.from(hash, 'hex'));
+    const isModern = storedHash.startsWith(PBKDF2_PREFIX);
+    const iterations = isModern ? PBKDF2_ITERATIONS : 10000;
+    const expectedHex = isModern ? storedHash.slice(PBKDF2_PREFIX.length) : storedHash;
+    const result = crypto.pbkdf2Sync(password, salt, iterations, 64, 'sha512').toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(result, 'hex'), Buffer.from(expectedHex, 'hex'));
   } catch {
     return false;
   }
@@ -181,6 +199,16 @@ export function verifyCredentials(usernameAttempt: string, passwordAttempt: stri
     return { success: false, error: 'Usuario o contraseña incorrectos.' };
   }
 
+  // Transparently upgrade legacy 10k-iteration hashes to 210k iterations on login
+  if (!String(user.password_hash).startsWith(PBKDF2_PREFIX)) {
+    const upgraded = hashPassword(passwordAttempt);
+    db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?').run(
+      upgraded.hash,
+      upgraded.salt,
+      user.id
+    );
+  }
+
   return { success: true, username: user.username, tokenVersion: user.token_version };
 }
 
@@ -191,8 +219,8 @@ export function createUser(username: string, password: string): { success: boole
   if (!cleanUser || cleanUser.length < 2) {
     return { success: false, error: 'El nombre de usuario debe tener al menos 2 caracteres.' };
   }
-  if (!password || password.length < 4) {
-    return { success: false, error: 'La contraseña debe tener al menos 4 caracteres.' };
+  if (!password || password.length < MIN_PASSWORD_LENGTH) {
+    return { success: false, error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.` };
   }
 
   const existing = db.prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE").get(cleanUser);
@@ -344,6 +372,7 @@ export async function requireApiAuth(
 ): Promise<{ user: AppUser } | { response: NextResponse }> {
   const auth = await verifyApiAuth(req);
   if (!auth.valid || !auth.user) {
+    logSecurityEvent('api_auth_denied', { path: req.nextUrl.pathname, method: req.method });
     return {
       response: NextResponse.json(
         { success: false, error: auth.error || 'No autorizado' },

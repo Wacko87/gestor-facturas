@@ -53,7 +53,6 @@ export default function GestorPortalPage() {
     setPinError(null);
     try {
       const url = new URL(`/api/portal/${token}`, window.location.origin);
-      if (pin) url.searchParams.set('pin', pin);
 
       const res = await fetch(url.toString(), {
         headers: pin ? { 'x-portal-pin': pin } : {},
@@ -402,7 +401,7 @@ export default function GestorPortalPage() {
                   const isEmitida = inv.tipo === 'emitida';
                   const contraparteNombre = isEmitida ? inv.receptor_nombre || 'Cliente Final' : inv.emisor_nombre;
                   const contraparteCif = isEmitida ? inv.receptor_cif || '-' : inv.emisor_cif;
-                  const fileUrl = inv.archivo_ruta ? `/api/files/${inv.archivo_ruta.replace(/^\//, '')}?portal_token=${encodeURIComponent(token)}${activePin ? `&pin=${encodeURIComponent(activePin)}` : ''}` : null;
+                  const fileUrl = inv.archivo_ruta ? `/api/files/${inv.archivo_ruta.replace(/^\//, '')}?portal_token=${encodeURIComponent(token)}` : null;
                   const isPdf = inv.archivo_mime?.includes('pdf') || inv.archivo_nombre_original?.toLowerCase().endsWith('.pdf') || false;
 
                   return (

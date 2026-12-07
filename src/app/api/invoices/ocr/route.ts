@@ -3,7 +3,8 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { extractInvoiceWithGemini } from '@/lib/ai';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage, logSecurityEvent } from '@/lib/auth';
+import { checkLoginRateLimit, recordFailedLogin } from '@/lib/rate-limit';
 import { getCachedOcr, saveCachedOcr } from '@/lib/ocr-cache';
 
 export async function POST(req: NextRequest) {
@@ -99,7 +100,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 2. Run AI OCR Extraction with Gemini 3.8 Flash
+    // 2. Per-user AI quota / rate limit (30 non-cached OCR calls per 15 min)
+    const ocrLimitKey = `ocr_user_${auth.user.username}`;
+    const ocrLimit = checkLoginRateLimit(ocrLimitKey, 30, 15 * 60 * 1000);
+    if (!ocrLimit.allowed) {
+      logSecurityEvent('ocr_rate_limited', { user: auth.user.username });
+      return NextResponse.json(
+        { success: false, error: `Límite de peticiones OCR alcanzado. Espera ${ocrLimit.retryAfterSeconds || 60}s.` },
+        { status: 429 }
+      );
+    }
+    recordFailedLogin(ocrLimitKey, 30, 15 * 60 * 1000);
+
+    // 3. Run AI OCR Extraction with Gemini 3.8 Flash
     try {
       const extracted = await extractInvoiceWithGemini(buffer, file.type, userApiKey || undefined);
 

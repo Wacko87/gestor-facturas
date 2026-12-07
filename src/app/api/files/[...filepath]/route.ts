@@ -41,7 +41,8 @@ export async function GET(
         }
 
         const expectedPin = portalToken.pin_code.trim();
-        const providedPin = (req.headers.get('x-portal-pin') || req.nextUrl.searchParams.get('pin') || '').trim();
+        const pinCookie = req.cookies.get(`gestor_portal_pin_${portalTokenStr}`)?.value;
+        const providedPin = (req.headers.get('x-portal-pin') || pinCookie || '').trim();
         let pinMatches = false;
         if (expectedPin.length > 0 && providedPin.length === expectedPin.length) {
           let diff = 0;

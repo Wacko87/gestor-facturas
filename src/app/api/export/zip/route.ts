@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import * as archiverModule from 'archiver';
 import { PassThrough } from 'stream';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { getAllInvoices, getQuarterStats, getSettings, calculateInvoicesStats } from '@/lib/db';
 import { 
   generateGestoriaExcel, 
@@ -198,6 +198,6 @@ CONTENIDO DEL PAQUETE:
     });
   } catch (error: any) {
     console.error('Error generando ZIP:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al generar el ZIP.') }, { status: 500 });
   }
 }

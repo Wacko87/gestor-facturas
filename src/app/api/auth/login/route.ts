@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyCredentials, createSessionToken, getStoredAuthTokenVersion, AUTH_COOKIE_NAME } from '@/lib/auth';
+import { verifyCredentials, createSessionToken, getStoredAuthTokenVersion, AUTH_COOKIE_NAME, logSecurityEvent } from '@/lib/auth';
 import { checkLoginRateLimit, recordFailedLogin, resetLoginRateLimit } from '@/lib/rate-limit';
 
 function getClientIp(req: NextRequest): string {
@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
     const rateCheck = checkLoginRateLimit(ip);
 
     if (!rateCheck.allowed) {
+      logSecurityEvent('login_ip_rate_limited', { ip });
       return NextResponse.json(
         {
           success: false,
@@ -31,6 +32,7 @@ export async function POST(req: NextRequest) {
     if (userKey) {
       const userRate = checkLoginRateLimit(userKey, 8, 15 * 60 * 1000);
       if (!userRate.allowed) {
+        logSecurityEvent('login_user_rate_limited', { ip, username: username.trim() });
         return NextResponse.json(
           {
             success: false,
@@ -61,6 +63,7 @@ export async function POST(req: NextRequest) {
     if (!check.success || !check.username) {
       const failInfo = recordFailedLogin(ip);
       if (userKey) recordFailedLogin(userKey, 8, 15 * 60 * 1000);
+      logSecurityEvent('login_failed', { ip, username: String(username).trim(), blocked: failInfo.isBlocked });
       const remainingMsg = failInfo.isBlocked
         ? ` Acceso bloqueado durante ${failInfo.retryAfterSeconds} segundos.`
         : ` Te quedan ${failInfo.remainingAttempts} intento(s) antes del bloqueo temporal.`;

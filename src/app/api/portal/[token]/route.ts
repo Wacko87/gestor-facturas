@@ -7,6 +7,7 @@ import {
   getSettings 
 } from '@/lib/db';
 import { checkLoginRateLimit, recordFailedLogin, resetLoginRateLimit } from '@/lib/rate-limit';
+import { logSecurityEvent, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(
   req: NextRequest,
@@ -41,9 +42,10 @@ export async function GET(
       }
     }
 
-    // Check PIN protection
+    // Check PIN protection (header or HttpOnly cookie only — never URL query string)
     const hasPin = Boolean(portalToken.pin_code && portalToken.pin_code.trim().length > 0);
-    const providedPin = req.headers.get('x-portal-pin') || req.nextUrl.searchParams.get('pin');
+    const pinCookieName = `gestor_portal_pin_${token}`;
+    const providedPin = req.headers.get('x-portal-pin') || req.cookies.get(pinCookieName)?.value;
 
     if (hasPin) {
       const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown-portal-client';
@@ -55,6 +57,7 @@ export async function GET(
       const tokenRateLimit = checkLoginRateLimit(tokenRateLimitKey, 10, 15 * 60 * 1000);
       if (!rateLimit.allowed || !tokenRateLimit.allowed) {
         const retryAfter = Math.max(rateLimit.retryAfterSeconds || 0, tokenRateLimit.retryAfterSeconds || 0);
+        logSecurityEvent('portal_pin_rate_limited', { ip: clientIp, tokenPrefix: token.slice(0, 6) });
         return NextResponse.json({
           success: false,
           requiresPin: true,
@@ -80,6 +83,7 @@ export async function GET(
         if (providedPin) {
           const failStatus = recordFailedLogin(rateLimitKey, 5, 15 * 60 * 1000);
           recordFailedLogin(tokenRateLimitKey, 10, 15 * 60 * 1000);
+          logSecurityEvent('portal_pin_failed', { ip: clientIp, tokenPrefix: token.slice(0, 6), blocked: failStatus.isBlocked });
           return NextResponse.json({
             success: true,
             requiresPin: true,
@@ -131,7 +135,7 @@ export async function GET(
       regimen_iva: rawSettings.regimen_iva || 'General',
     };
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       requiresPin: false,
       authorized: true,
@@ -147,9 +151,26 @@ export async function GET(
       stats,
       invoices,
     });
+
+    if (hasPin && providedPin) {
+      const isHttps =
+        req.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https' ||
+        req.nextUrl.protocol === 'https:';
+      response.cookies.set({
+        name: pinCookieName,
+        value: providedPin.trim(),
+        httpOnly: true,
+        secure: isHttps,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 24 * 60 * 60,
+      });
+    }
+
+    return response;
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al validar el enlace del portal' },
+      { success: false, error: safeErrorMessage(error, 'Error al validar el enlace del portal') },
       { status: 500 }
     );
   }

@@ -1532,9 +1532,18 @@ export function saveSettings(settings: Partial<BusinessSettings>): BusinessSetti
   const db = getDb();
   const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   const SENSITIVE_KEYS = new Set(['gemini_api_key', 'smtp_pass', 'imap_pass', 'telegram_bot_token']);
+  const ALLOWED_SETTINGS_KEYS = new Set([
+    'nombre_titular', 'cif_titular', 'email_titular', 'email_asesoria', 'nombre_asesor',
+    'gemini_api_key', 'regimen_iva',
+    'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_secure',
+    'telegram_bot_token', 'telegram_chat_id', 'telegram_enabled',
+    'imap_host', 'imap_port', 'imap_user', 'imap_pass', 'imap_secure', 'imap_folder', 'imap_enabled',
+    'verifactu_modo_estricto',
+  ]);
   
   const tx = db.transaction((data: Record<string, any>) => {
     for (const [key, val] of Object.entries(data)) {
+      if (!ALLOWED_SETTINGS_KEYS.has(key)) continue;
       if (val !== undefined) {
         const valStr = String(val);
         // Prevent overwriting stored secret if user submitted a masked value or empty placeholder

@@ -12,10 +12,13 @@ function getSecret(): string {
   if (secret && !secret.includes('local_dev_secret') && secret.trim().length >= 32) {
     return secret.trim();
   }
-  if (typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production') {
-    if (secret && secret.includes('local_dev_secret')) {
-      console.warn('[SEGURIDAD] Advertencia: AUTH_SECRET utiliza el valor por defecto de desarrollo. Configura una clave aleatoria de 32 bytes.');
-    }
+  if (
+    typeof process !== 'undefined' &&
+    process.env &&
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build'
+  ) {
+    throw new Error('[SEGURIDAD] AUTH_SECRET debe estar configurado con al menos 32 caracteres en producción.');
   }
   if (!dynamicFallbackSecret) {
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices, getQuarterStats } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { generateGestoriaExcel } from '@/lib/excel';
 
 export async function GET(req: NextRequest) {
@@ -30,6 +30,6 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error generando Excel:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al generar el Excel.') }, { status: 500 });
   }
 }

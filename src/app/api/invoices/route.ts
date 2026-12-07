@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices, getInvoicesPaginated, createInvoice, getQuarterStats, checkDuplicateInvoice } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { isAllowedInvoiceFilePath } from '@/lib/storage';
 import { Invoice } from '@/lib/types';
 
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, invoices, stats });
   } catch (error: any) {
     console.error('Error fetching invoices:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al obtener facturas.') }, { status: 500 });
   }
 }
 
@@ -161,6 +161,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, invoice: newInvoice }, { status: 201 });
   } catch (error: any) {
     console.error('Error creating invoice:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al crear la factura.') }, { status: 500 });
   }
 }
