@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncInvoicesFromImap } from '@/lib/imap';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { saveSettings } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
@@ -21,6 +21,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result);
   } catch (err: any) {
     console.error('Error during IMAP sync:', err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(err, 'Error al sincronizar IMAP.') }, { status: 500 });
   }
 }

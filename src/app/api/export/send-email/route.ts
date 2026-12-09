@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendQuarterEmail } from '@/lib/email';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { saveSettings } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
@@ -52,6 +52,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error enviando email a asesoría:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al enviar el correo.') }, { status: 500 });
   }
 }

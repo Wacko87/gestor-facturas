@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { testSmtpConnection } from '@/lib/email';
 import { saveSettings } from '@/lib/db';
-import { requireAdminAuth } from '@/lib/auth';
+import { requireAdminAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,6 +28,6 @@ export async function POST(req: NextRequest) {
     const test = await testSmtpConnection();
     return NextResponse.json(test);
   } catch (error: any) {
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: safeErrorMessage(error, 'Error al probar conexión SMTP.') }, { status: 500 });
   }
 }

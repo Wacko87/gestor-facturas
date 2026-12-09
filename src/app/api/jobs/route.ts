@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { createJob, listRecentJobs, getJobById, claimNextJob, updateJobProgress, completeJob, failJob } from '@/lib/queue';
 import { syncInvoicesFromImap } from '@/lib/imap';
 import { extractInvoiceWithGemini } from '@/lib/ai';
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
     const jobs = listRecentJobs(25);
     return NextResponse.json({ success: true, jobs });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(err, 'Error interno en cola de trabajos.') }, { status: 500 });
   }
 }
 
@@ -122,6 +122,6 @@ export async function POST(req: NextRequest) {
       { status: 202 }
     );
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(err, 'Error interno en cola de trabajos.') }, { status: 500 });
   }
 }

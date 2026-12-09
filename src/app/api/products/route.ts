@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { searchProducts } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +17,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, items });
   } catch (error: any) {
     console.error('Error searching products:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al buscar productos.') }, { status: 500 });
   }
 }

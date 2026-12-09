@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSubscriptionPriceAlerts, getYearOverYearComparison } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -20,6 +20,6 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error fetching YoY & Subscription data:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno en analíticas.') }, { status: 500 });
   }
 }

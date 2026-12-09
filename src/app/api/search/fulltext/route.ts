@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { searchFullTextInInvoices } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error en búsqueda full-text' },
+      { success: false, error: safeErrorMessage(error, 'Error en búsqueda full-text') },
       { status: 500 }
     );
   }

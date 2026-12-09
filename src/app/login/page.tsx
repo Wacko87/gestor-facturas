@@ -69,7 +69,7 @@ function LoginForm() {
           {/* Prominent Brand Header */}
           <div className="px-8 pt-8 pb-6 bg-gradient-to-b from-white to-slate-50/80 border-b border-slate-100 flex flex-col items-center text-center">
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="Eco Nutrición"
               className="w-52 sm:w-56 h-auto object-contain mb-3 animate-in zoom-in-95 duration-300 mix-blend-multiply"
             />

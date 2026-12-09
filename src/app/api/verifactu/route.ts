@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { verifyLedgerIntegrity, sealInvoiceWithVeriFactu, getLastVeriFactuHash } from '@/lib/verifactu';
 import { getInvoiceById } from '@/lib/db';
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(err, 'Error interno en VeriFactu.') }, { status: 500 });
   }
 }
 
@@ -61,6 +61,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: false, error: 'Acción no soportada' }, { status: 400 });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(err, 'Error interno en VeriFactu.') }, { status: 500 });
   }
 }

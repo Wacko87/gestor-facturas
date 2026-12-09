@@ -55,7 +55,7 @@ export default function Navbar() {
           <div className="flex items-center gap-4">
             <div className="bg-white rounded-xl px-3 py-1.5 shadow-sm flex items-center justify-center">
               <img
-                src="/logo.png"
+                src="/logo.webp"
                 alt="Eco Nutrición"
                 className="h-11 w-auto object-contain"
               />
@@ -99,7 +99,7 @@ export default function Navbar() {
           >
             <div className="flex flex-col items-center text-center">
               <img
-                src="/logo.png"
+                src="/logo.webp"
                 alt="Eco Nutrición"
                 className="w-44 h-auto object-contain"
               />
@@ -172,7 +172,7 @@ export default function Navbar() {
           <Link href="/" className="flex items-center gap-2.5">
             <div className="bg-white rounded-xl px-2.5 py-1 shadow-sm flex items-center justify-center">
               <img
-                src="/logo.png"
+                src="/logo.webp"
                 alt="Eco Nutrición"
                 className="h-9 w-auto object-contain"
               />

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllUsers, createUser, deleteUser, verifyApiAuth } from '@/lib/auth';
+import { getAllUsers, createUser, deleteUser, verifyApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error en POST /api/auth/users:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Error al crear usuario.' }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error al crear usuario.') }, { status: 500 });
   }
 }
 
@@ -77,6 +77,6 @@ export async function DELETE(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error en DELETE /api/auth/users:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Error al eliminar usuario.' }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error al eliminar usuario.') }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listImapFolders } from '@/lib/imap';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     const result = await listImapFolders();
     return NextResponse.json(result);
   } catch (err: any) {
-    return NextResponse.json({ success: false, folders: ['INBOX'], message: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, folders: ['INBOX'], message: safeErrorMessage(err, 'Error al listar carpetas IMAP.') }, { status: 500 });
   }
 }
 
@@ -21,6 +21,6 @@ export async function POST(req: NextRequest) {
     const result = await listImapFolders(body);
     return NextResponse.json(result);
   } catch (err: any) {
-    return NextResponse.json({ success: false, folders: ['INBOX'], message: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, folders: ['INBOX'], message: safeErrorMessage(err, 'Error al listar carpetas IMAP.') }, { status: 500 });
   }
 }

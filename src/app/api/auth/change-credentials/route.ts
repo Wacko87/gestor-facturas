@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_NAME, createSessionToken } from '@/lib/auth-token';
-import { getUserByUsername, verifyPassword, updateStoredCredentials, verifyApiAuth } from '@/lib/auth';
+import { getUserByUsername, verifyPassword, updateStoredCredentials, verifyApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Error en /api/auth/change-credentials:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Error interno al actualizar credenciales.' },
+      { success: false, error: safeErrorMessage(error, 'Error interno al actualizar credenciales.') },
       { status: 500 }
     );
   }

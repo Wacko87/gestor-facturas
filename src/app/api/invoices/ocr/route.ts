@@ -148,6 +148,6 @@ export async function POST(req: NextRequest) {
     }
   } catch (error: any) {
     console.error('Error en OCR endpoint:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al procesar el archivo.') }, { status: 500 });
   }
 }

@@ -21,6 +21,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/auth') ||
     pathname === '/login' ||
+    pathname === '/privacidad' ||
+    pathname === '/terminos' ||
+    pathname === '/robots.txt' ||
     pathname === '/favicon.ico' ||
     isStaticAsset
   ) {

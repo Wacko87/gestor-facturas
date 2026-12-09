@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { generateContaSolIVR, generateContaSolIVS, generateContaSolWorkbook } from '@/lib/excel';
 
 export async function GET(req: NextRequest) {
@@ -40,6 +40,6 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error generando archivo ContaSOL:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error interno al generar ContaSOL.') }, { status: 500 });
   }
 }

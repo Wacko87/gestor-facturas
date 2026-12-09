@@ -5,7 +5,7 @@ import {
   revokePortalToken, 
   deletePortalToken 
 } from '@/lib/db';
-import { requireAdminAuth } from '@/lib/auth';
+import { requireAdminAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, tokens });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al obtener enlaces de gestoría' },
+      { success: false, error: safeErrorMessage(error, 'Error al obtener enlaces de gestoría') },
       { status: 500 }
     );
   }
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, token });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al crear enlace mágico' },
+      { success: false, error: safeErrorMessage(error, 'Error al crear enlace mágico') },
       { status: 500 }
     );
   }
@@ -85,7 +85,7 @@ export async function DELETE(req: NextRequest) {
     );
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al revocar enlace' },
+      { success: false, error: safeErrorMessage(error, 'Error al revocar enlace') },
       { status: 500 }
     );
   }

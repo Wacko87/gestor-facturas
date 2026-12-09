@@ -4,7 +4,7 @@ import path from 'path';
 import { getSettings, createInvoice } from '@/lib/db';
 import { extractInvoiceWithGemini } from '@/lib/ai';
 import { sendTelegramMessage, getTelegramFileBuffer, setTelegramWebhook, getTelegramWebhookInfo } from '@/lib/telegram';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiAuth(req);
@@ -194,6 +194,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, invoice: newInvoice });
   } catch (error: any) {
     console.error('Error handling Telegram webhook:', error);
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: safeErrorMessage(error, 'Error interno en webhook.') }, { status: 500 });
   }
 }

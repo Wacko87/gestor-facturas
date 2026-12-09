@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { batchMarkInvoicesReported, markQuarterInvoicesReported } from '@/lib/db';
-import { requireApiAuth } from '@/lib/auth';
+import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,6 +31,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: false, error: 'Parámetros insuficientes (ids o año requerido)' }, { status: 400 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: safeErrorMessage(error, 'Error al actualizar estado en lote.') }, { status: 500 });
   }
 }

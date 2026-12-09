@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { testImapConnection } from '@/lib/imap';
-import { requireAdminAuth } from '@/lib/auth';
+import { requireAdminAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +13,6 @@ export async function POST(req: NextRequest) {
     const result = await testImapConnection(body);
     return NextResponse.json(result);
   } catch (err: any) {
-    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: safeErrorMessage(err, 'Error al probar conexión IMAP.') }, { status: 500 });
   }
 }
