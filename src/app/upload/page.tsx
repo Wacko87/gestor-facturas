@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { inboxApi, settingsApi, invoicesApi } from '@/lib/api-client';
 import { 
   UploadCloud, 
   FileText, 
@@ -65,14 +66,7 @@ export default function UploadPage() {
   const handleDetectFolders = async () => {
     setIsLoadingFolders(true);
     try {
-      const res = await fetch('/api/inbox/folders');
-      const text = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error(`Respuesta no válida del servidor (${res.status})`);
-      }
+      const { data } = await inboxApi.getFolders();
       if (data.success && Array.isArray(data.folders) && data.folders.length > 0) {
         setAvailableFolders(data.folders);
         // Si la carpeta actual no está en la lista pero existe una que contenga 'factura', seleccionarla
@@ -92,32 +86,17 @@ export default function UploadPage() {
     setIsSyncingEmail(true);
     setEmailSyncResult(null);
     try {
-      const res = await fetch('/api/inbox/sync', { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          periodo: periodoEmail, 
-          marcarLeidos,
-          folder: imapFolder.trim() || 'Facturas',
-          saveAsDefault: true,
-          forceRescan,
-        }),
+      const { data } = await inboxApi.sync({
+        periodo: periodoEmail,
+        marcarLeidos,
+        folder: imapFolder.trim() || 'Facturas',
+        saveAsDefault: true,
+        forceRescan,
       });
 
-      const text = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        if (res.status === 504 || text.includes('504 Gateway Time-out')) {
-          throw new Error('El servidor tardó más del tiempo límite de conexión (504 Gateway Timeout). El escaneo de facturas puede haberse completado o continuar en curso en el servidor.');
-        }
-        throw new Error(`Error inesperado del servidor (${res.status}): ${text.slice(0, 150)}`);
-      }
-
       setEmailSyncResult(data);
-      if (data.success && data.invoicesCreated?.length > 0) {
-        setSaveSuccessMsg(`¡Se han importado ${data.invoicesCreated.length} facturas de la etiqueta "${data.folderScanned || imapFolder}"!`);
+      if (data.success && (data.invoicesCreated?.length ?? 0) > 0) {
+        setSaveSuccessMsg(`¡Se han importado ${data.invoicesCreated!.length} facturas de la etiqueta "${data.folderScanned || imapFolder}"!`);
       }
     } catch (err: any) {
       setEmailSyncResult({ success: false, errors: [err.message] });
@@ -128,9 +107,8 @@ export default function UploadPage() {
 
   // Fetch settings to check API Key & IMAP folder
   useEffect(() => {
-    fetch('/api/settings')
-      .then((res) => res.json())
-      .then((data) => {
+    settingsApi.get()
+      .then(({ data }) => {
         if (data.success && data.settings) {
           const hasKey = Boolean(data.settings.has_gemini_api_key || (data.settings.gemini_api_key && !data.settings.gemini_api_key.includes('•')));
           setHasApiKey(hasKey || Boolean(data.settings.gemini_api_key));
@@ -151,12 +129,7 @@ export default function UploadPage() {
     if (!apiKeyInput.trim()) return;
     setIsSavingKey(true);
     try {
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gemini_api_key: apiKeyInput.trim() }),
-      });
-      const data = await res.json();
+      const { data } = await settingsApi.save({ gemini_api_key: apiKeyInput.trim() });
       if (data.success) {
         setApiKey(apiKeyInput.trim());
         setHasApiKey(true);
@@ -209,11 +182,7 @@ export default function UploadPage() {
     }
 
     try {
-      const res = await fetch('/api/invoices/ocr', {
-        method: 'POST',
-        body: data,
-      });
-      const result = await res.json();
+      const { data: result } = await invoicesApi.ocr(data);
 
       if (result.success && result.data) {
         setQueue((prev) =>
@@ -392,25 +361,17 @@ export default function UploadPage() {
     setSaveSuccessMsg(null);
 
     try {
-      let res = await fetch('/api/invoices', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-      let data = await res.json();
+      let { status, data } = await invoicesApi.create(formData);
 
-      if (res.status === 409 && data.isDuplicate) {
+      if (status === 409 && data.isDuplicate) {
         const force = confirm(`⚠️ ${data.error}\n\n¿Quieres forzar el guardado de este duplicado de todas formas?`);
         if (!force) {
           setIsSavingInvoice(false);
           return;
         }
-        res = await fetch('/api/invoices', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...formData, force_duplicate: true }),
-        });
-        data = await res.json();
+        const forced = await invoicesApi.create({ ...formData, force_duplicate: true });
+        status = forced.status;
+        data = forced.data;
       }
 
       if (!data.success) throw new Error(data.error || 'Error al guardar factura');

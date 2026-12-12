@@ -2,7 +2,9 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from './db';
 import { createSessionToken, verifySessionToken, AUTH_COOKIE_NAME } from './auth-token';
-import { AppUser } from './types';
+import type { AppUser } from './types';
+import { getPortalToken } from './db/config';
+import { checkRateLimit, consumeRateLimit, resetRateLimit } from './rate-limit';
 
 export { createSessionToken, verifySessionToken, AUTH_COOKIE_NAME };
 
@@ -381,4 +383,118 @@ export async function requireApiAuth(
     };
   }
   return { user: auth.user };
+}
+
+export type PortalAccessResult =
+  | { ok: true; portalToken: any }
+  | {
+      ok: false;
+      status: 403 | 404 | 410 | 429;
+      error: string;
+      requiresPin?: boolean;
+      pinProvided?: boolean;
+      remainingAttempts?: number;
+      isBlocked?: boolean;
+      retryAfterSeconds?: number;
+      portalToken?: any;
+    };
+
+const PORTAL_PIN_WINDOW_MS = 15 * 60 * 1000;
+const PORTAL_PIN_IP_MAX_ATTEMPTS = 5;
+const PORTAL_PIN_TOKEN_MAX_ATTEMPTS = 10;
+
+function constantTimeStringEqual(expected: string, actual: string): boolean {
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const actualBuf = Buffer.from(actual, 'utf8');
+  if (expectedBuf.length === 0 || expectedBuf.length !== actualBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
+/**
+ * Single authority for portal token + optional PIN verification.
+ * Enforces both per-IP and per-token brute-force rate limits (mitigating X-Forwarded-For spoofing).
+ */
+export function verifyPortalAccess(params: {
+  token: string;
+  providedPin?: string | null;
+  clientIp?: string | null;
+  now?: number;
+}): PortalAccessResult {
+  const { token } = params;
+  const now = params.now ?? Date.now();
+
+  const portalToken = getPortalToken(token);
+  if (!portalToken) {
+    return { ok: false, status: 404, error: 'Enlace de acceso no válido o inexistente' };
+  }
+
+  if (!portalToken.activo) {
+    return { ok: false, status: 403, error: 'Este enlace de acceso ha sido revocado por el titular' };
+  }
+
+  if (portalToken.fecha_expiracion) {
+    const expDate = new Date(portalToken.fecha_expiracion);
+    if (now > expDate.getTime()) {
+      return { ok: false, status: 410, error: 'Este enlace de acceso ha caducado' };
+    }
+  }
+
+  const expectedPin = portalToken.pin_code?.trim() || '';
+  if (expectedPin.length > 0) {
+    const clientIp = (params.clientIp || '').trim() || 'unknown-portal-client';
+    const ipRateLimitKey = `portal_pin_${token}_${clientIp}`;
+    const tokenRateLimitKey = `portal_pin_token_${token}`;
+
+    const ipLimit = checkRateLimit(ipRateLimitKey, PORTAL_PIN_IP_MAX_ATTEMPTS, PORTAL_PIN_WINDOW_MS, now);
+    const tokenLimit = checkRateLimit(tokenRateLimitKey, PORTAL_PIN_TOKEN_MAX_ATTEMPTS, PORTAL_PIN_WINDOW_MS, now);
+    if (!ipLimit.allowed || !tokenLimit.allowed) {
+      const retryAfterSeconds = Math.max(ipLimit.retryAfterSeconds || 0, tokenLimit.retryAfterSeconds || 0);
+      logSecurityEvent('portal_pin_rate_limited', { ip: clientIp, tokenPrefix: token.slice(0, 6) });
+      return {
+        ok: false,
+        status: 429,
+        requiresPin: true,
+        retryAfterSeconds,
+        portalToken,
+        error: `Demasiados intentos incorrectos de PIN. Por favor, espera ${retryAfterSeconds} segundos antes de volver a intentarlo.`,
+      };
+    }
+
+    const actualPin = (params.providedPin || '').trim();
+    if (!constantTimeStringEqual(expectedPin, actualPin)) {
+      if (params.providedPin) {
+        const failStatus = consumeRateLimit(ipRateLimitKey, PORTAL_PIN_IP_MAX_ATTEMPTS, PORTAL_PIN_WINDOW_MS, PORTAL_PIN_WINDOW_MS, now);
+        consumeRateLimit(tokenRateLimitKey, PORTAL_PIN_TOKEN_MAX_ATTEMPTS, PORTAL_PIN_WINDOW_MS, PORTAL_PIN_WINDOW_MS, now);
+        logSecurityEvent('portal_pin_failed', { ip: clientIp, tokenPrefix: token.slice(0, 6), blocked: failStatus.isBlocked });
+        return {
+          ok: false,
+          status: 403,
+          requiresPin: true,
+          pinProvided: true,
+          remainingAttempts: failStatus.remainingAttempts,
+          isBlocked: failStatus.isBlocked,
+          portalToken,
+          error: failStatus.isBlocked
+            ? 'Demasiados intentos fallidos. Bloqueado temporalmente durante 15 minutos.'
+            : `Código PIN incorrecto. Intentos restantes: ${failStatus.remainingAttempts}`,
+        };
+      }
+
+      return {
+        ok: false,
+        status: 403,
+        requiresPin: true,
+        pinProvided: false,
+        portalToken,
+        error: 'Se requiere código PIN para acceder',
+      };
+    }
+
+    resetRateLimit(ipRateLimitKey);
+    resetRateLimit(tokenRateLimitKey);
+  }
+
+  return { ok: true, portalToken };
 }

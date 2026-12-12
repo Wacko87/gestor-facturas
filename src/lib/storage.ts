@@ -1,7 +1,11 @@
 import path from 'path';
 import fs from 'fs';
-import { Invoice, getQuarterFromDate } from './types';
+import { getQuarterFromDate } from './types';
 
+/**
+ * Root of the organized invoice tree. `STORAGE_PATH` lets deployments (Docker,
+ * Unraid, tests) relocate it without changing the code.
+ */
 export function getStorageRoot(): string {
   const envPath = process.env.STORAGE_PATH;
   if (envPath && envPath.trim().length > 0) {
@@ -11,25 +15,120 @@ export function getStorageRoot(): string {
 }
 
 /**
- * Verifies that a relative or absolute path resolves strictly inside storage/ or uploads/.
+ * Root of the temporary uploads directory. `UPLOADS_PATH` mirrors `STORAGE_PATH`
+ * for deployments that keep uploads on a different volume.
+ */
+export function getUploadsRoot(): string {
+  const envPath = process.env.UPLOADS_PATH;
+  if (envPath && envPath.trim().length > 0) {
+    return path.resolve(envPath);
+  }
+  return path.join(process.cwd(), 'uploads');
+}
+
+/** Every directory an invoice file is allowed to live in. */
+export function getAllowedInvoiceRoots(): string[] {
+  return [getStorageRoot(), getUploadsRoot()];
+}
+
+/** True when `candidate` is strictly inside `root` (never a sibling prefix). */
+function isUnderRoot(candidate: string, root: string): boolean {
+  return candidate === root || candidate.startsWith(root + path.sep);
+}
+
+/**
+ * Returns the lexical and (when it exists) real form of a path. Keeping both
+ * lets the sandbox reject symlinks that point out of the allowed roots.
+ */
+function getPathForms(targetPath: string): string[] {
+  const resolved = path.resolve(targetPath);
+  try {
+    const real = fs.realpathSync(resolved);
+    return real === resolved ? [resolved] : [resolved, real];
+  } catch {
+    return [resolved];
+  }
+}
+
+/**
+ * Verifies that a path resolves inside storage/ or uploads/, including its real
+ * (symlink-resolved) form so `../` traversal and symlink escapes both fail.
  */
 export function isAllowedInvoiceFilePath(relOrAbsPath: string): boolean {
   if (!relOrAbsPath || typeof relOrAbsPath !== 'string') return false;
-  const cwd = process.cwd();
-  const storageRoot = getStorageRoot();
-  const defaultStorage = path.resolve(cwd, 'storage');
-  const uploadsDir = path.resolve(cwd, 'uploads');
 
   const candidate = path.isAbsolute(relOrAbsPath)
     ? relOrAbsPath
-    : path.join(cwd, relOrAbsPath);
-  const resolved = path.resolve(candidate);
+    : path.join(process.cwd(), relOrAbsPath);
 
-  return (
-    resolved.startsWith(storageRoot + path.sep) ||
-    resolved.startsWith(defaultStorage + path.sep) ||
-    resolved.startsWith(uploadsDir + path.sep)
+  const rootForms = new Set<string>();
+  for (const root of getAllowedInvoiceRoots()) {
+    for (const form of getPathForms(root)) rootForms.add(form);
+  }
+
+  return getPathForms(candidate).every((form) =>
+    [...rootForms].some((root) => isUnderRoot(form, root))
   );
+}
+
+function existingFilePath(candidate: string): string | null {
+  try {
+    if (fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
+      return candidate;
+    }
+  } catch {
+    // Unreadable paths are treated as missing.
+  }
+  return null;
+}
+
+/**
+ * Every allowed absolute candidate for a stored `archivo_ruta`: the direct
+ * path plus the multi-candidate lookup across storage/ and uploads/.
+ */
+function invoiceFileCandidates(candidatePath: string): string[] {
+  const raw = candidatePath.trim();
+  const candidates: string[] = [];
+
+  // 1. Direct hit: absolute path or path relative to the working directory.
+  const direct = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(process.cwd(), raw);
+  if (isAllowedInvoiceFilePath(direct)) candidates.push(direct);
+
+  // 2. Multi-candidate lookup across storage/ and uploads/.
+  const cleanSubPath = path
+    .normalize(raw)
+    .replace(/^(\.\.[\/\\])+/, '')
+    .replace(/^(\/?(app\/)?(storage|uploads)\/)/, '');
+  const filenameOnly = path.basename(cleanSubPath);
+
+  for (const root of getAllowedInvoiceRoots()) {
+    for (const candidate of [
+      path.join(root, cleanSubPath),
+      path.join(root, filenameOnly),
+    ]) {
+      const absolute = path.resolve(candidate);
+      if (isAllowedInvoiceFilePath(absolute)) candidates.push(absolute);
+    }
+  }
+
+  return [...new Set(candidates)];
+}
+
+/**
+ * Single authority for turning a stored `archivo_ruta` into an absolute file
+ * path. Accepts absolute paths, cwd-relative paths and legacy `storage/…` /
+ * `uploads/…` / `app/…` relative paths, and always enforces the sandbox.
+ */
+export function resolveInvoiceFilePath(candidatePath?: string | null): string | null {
+  if (!candidatePath || typeof candidatePath !== 'string') return null;
+  if (!candidatePath.trim()) return null;
+
+  for (const candidate of invoiceFileCandidates(candidatePath)) {
+    const found = existingFilePath(candidate);
+    if (found) return found;
+  }
+
+  return null;
 }
 
 export function sanitizePathSegment(str: string): string {
@@ -89,6 +188,30 @@ export function computeOrganizedRelativePath(invoice: {
   );
 }
 
+/** Strips the logical `storage/` prefix so the path can be joined to getStorageRoot(). */
+function storageRelativeSubPath(targetRelPath: string): string {
+  const normalized = targetRelPath.split(path.sep).join('/');
+  const prefix = 'storage/';
+  return normalized === 'storage'
+    ? ''
+    : normalized.startsWith(prefix)
+      ? normalized.slice(prefix.length)
+      : normalized;
+}
+
+/**
+ * Persists a path in the form callers expect: relative to the working directory
+ * when possible (the historical `storage/…` strings), absolute otherwise.
+ */
+function toStoredInvoicePath(fullPath: string): string {
+  const cwd = process.cwd();
+  const relative = path.relative(cwd, fullPath);
+  if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
+    return relative;
+  }
+  return fullPath;
+}
+
 /**
  * Moves a file from a temporary location (e.g. uploads/...) into the organized storage tree.
  */
@@ -101,12 +224,17 @@ export function organizeInvoiceFile(
     : path.join(process.cwd(), currentRelOrAbsPath);
 
   if (!fs.existsSync(currentFullPath)) {
-    const stripped = currentRelOrAbsPath.replace(/^\/?app\//, '');
-    const altPath = path.join(process.cwd(), stripped);
-    if (fs.existsSync(altPath)) {
-      currentFullPath = altPath;
+    const resolved = resolveInvoiceFilePath(currentRelOrAbsPath);
+    if (resolved) {
+      currentFullPath = resolved;
     } else {
-      return currentRelOrAbsPath; // Nothing to move
+      const stripped = currentRelOrAbsPath.replace(/^\/?app\//, '');
+      const altPath = path.join(process.cwd(), stripped);
+      if (fs.existsSync(altPath)) {
+        currentFullPath = altPath;
+      } else {
+        return currentRelOrAbsPath; // Nothing to move
+      }
     }
   }
 
@@ -116,11 +244,12 @@ export function organizeInvoiceFile(
   }
 
   const targetRelPath = computeOrganizedRelativePath(invoice);
-  const targetFullPath = path.join(process.cwd(), targetRelPath);
+  const targetFullPath = path.join(getStorageRoot(), storageRelativeSubPath(targetRelPath));
+  const storedPath = toStoredInvoicePath(targetFullPath);
 
   // If already at destination, do nothing
   if (path.resolve(currentFullPath) === path.resolve(targetFullPath)) {
-    return targetRelPath;
+    return storedPath;
   }
 
   // Ensure target folder exists
@@ -144,7 +273,7 @@ export function organizeInvoiceFile(
   // Clean up source directory if it was an empty folder
   cleanEmptyParentDirs(path.dirname(currentFullPath));
 
-  return targetRelPath;
+  return storedPath;
 }
 
 /**
@@ -156,14 +285,12 @@ export function relocateInvoiceFile(
 ): string | null {
   if (!currentRelPath) return null;
 
-  const currentFullPath = path.isAbsolute(currentRelPath)
-    ? currentRelPath
-    : path.join(process.cwd(), currentRelPath);
-  if (!fs.existsSync(currentFullPath)) {
+  const currentFullPath = resolveInvoiceFilePath(currentRelPath);
+  if (!currentFullPath) {
     return currentRelPath;
   }
 
-  return organizeInvoiceFile(currentRelPath, updatedInvoice);
+  return organizeInvoiceFile(currentFullPath, updatedInvoice);
 }
 
 /**
@@ -172,20 +299,18 @@ export function relocateInvoiceFile(
 export function deleteInvoiceFile(relPath: string | null | undefined): void {
   if (!relPath) return;
 
-  const fullPath = path.isAbsolute(relPath)
-    ? relPath
-    : path.join(process.cwd(), relPath);
-  if (!isAllowedInvoiceFilePath(fullPath)) {
-    console.warn(`[SEGURIDAD] Bloqueado intento de borrar archivo fuera de storage/uploads: ${relPath}`);
+  const fullPath = resolveInvoiceFilePath(relPath);
+  if (!fullPath) {
+    if (invoiceFileCandidates(relPath).length === 0) {
+      console.warn(`[SEGURIDAD] Bloqueado intento de borrar archivo fuera de storage/uploads: ${relPath}`);
+    }
     return;
   }
-  if (fs.existsSync(fullPath)) {
-    try {
-      fs.unlinkSync(fullPath);
-      cleanEmptyParentDirs(path.dirname(fullPath));
-    } catch (err) {
-      console.error('Error al borrar archivo físico de factura:', err);
-    }
+  try {
+    fs.unlinkSync(fullPath);
+    cleanEmptyParentDirs(path.dirname(fullPath));
+  } catch (err) {
+    console.error('Error al borrar archivo físico de factura:', err);
   }
 }
 
@@ -193,17 +318,21 @@ export function deleteInvoiceFile(relPath: string | null | undefined): void {
  * Removes empty directories recursively up to storage/ or uploads/
  */
 function cleanEmptyParentDirs(dirPath: string): void {
-  const cwd = process.cwd();
-  const rootStorage = path.join(cwd, 'storage');
-  const rootUploads = path.join(cwd, 'uploads');
+  const roots = new Set<string>();
+  for (const root of getAllowedInvoiceRoots()) {
+    for (const form of getPathForms(root)) roots.add(form);
+  }
+  const rootList = [...roots];
 
-  let current = dirPath;
-  while (
-    current !== rootStorage &&
-    current !== rootUploads &&
-    current !== cwd &&
-    current.startsWith(cwd)
-  ) {
+  let current = path.resolve(dirPath);
+  while (true) {
+    // Never climb past (or delete) an allowed root or the working directory.
+    if (rootList.some((root) => current === root) || current === path.resolve(process.cwd())) {
+      break;
+    }
+    if (!rootList.some((root) => isUnderRoot(current, root))) {
+      break;
+    }
     try {
       if (fs.existsSync(current)) {
         const files = fs.readdirSync(current);

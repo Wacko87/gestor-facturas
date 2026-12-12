@@ -1,7 +1,9 @@
-import { GoogleGenAI, Type, Part } from '@google/genai';
+import { GoogleGenAI, Part } from '@google/genai';
 import { getSettings } from './db';
 import { InvoiceType, InvoiceItem, DeducibilidadStatus } from './types';
-import { ExtractedInvoiceSchema } from './ai-schema';
+import { ExtractedInvoiceSchema, GEMINI_RESPONSE_JSON_SCHEMA } from './ai-schema';
+import type { ExtractedInvoiceZod } from './ai-schema';
+import { postProcessExtractedInvoice } from './ai-postprocess';
 
 export interface ExtractedInvoiceData {
   tipo: InvoiceType;
@@ -28,11 +30,16 @@ export interface ExtractedInvoiceData {
   confianza?: string;
 }
 
-export async function extractInvoiceWithGemini(
+/**
+ * Calls Gemini and returns the raw, zod-validated payload before any fiscal or
+ * concepto normalisation. The ingestion pipelines pass this raw shape through
+ * `postProcessExtractedInvoice` exactly once.
+ */
+export async function extractRawInvoiceWithGemini(
   fileBuffer: Buffer,
   mimeType: string,
   userApiKey?: string
-): Promise<ExtractedInvoiceData> {
+): Promise<ExtractedInvoiceZod> {
   const settings = getSettings();
   const validUserKey = userApiKey && !userApiKey.includes('•') && userApiKey.trim().length > 5 ? userApiKey.trim() : undefined;
   const apiKey = validUserKey || settings.gemini_api_key || process.env.GEMINI_API_KEY;
@@ -120,131 +127,9 @@ Reglas clave de auditoría:
           systemInstruction,
           maxOutputTokens: 4096,
           responseMimeType: 'application/json',
-      responseJsonSchema: {
-        type: Type.OBJECT,
-        properties: {
-          tipo: {
-            type: Type.STRING,
-            description: "Tipo de factura: 'emitida' o 'recibida'",
-          },
-          numero_factura: {
-            type: Type.STRING,
-            description: 'Número, serie o código de factura o ticket',
-          },
-          fecha: {
-            type: Type.STRING,
-            description: 'Fecha de expedición en formato YYYY-MM-DD',
-          },
-          fecha_vencimiento: {
-            type: Type.STRING,
-            description: 'Fecha límite de pago o cobro (YYYY-MM-DD)',
-          },
-          es_ticket_simplificado: {
-            type: Type.BOOLEAN,
-            description: 'True si es ticket sin NIF del cliente, False si es factura completa con NIF',
-          },
-          emisor_nombre: {
-            type: Type.STRING,
-            description: 'Nombre o razón social del emisor / proveedor',
-          },
-          emisor_cif: {
-            type: Type.STRING,
-            description: 'CIF o NIF del emisor',
-          },
-          receptor_nombre: {
-            type: Type.STRING,
-            description: 'Nombre o razón social del cliente / receptor',
-          },
-          receptor_cif: {
-            type: Type.STRING,
-            description: 'CIF o NIF del receptor',
-          },
-          concepto: {
-            type: Type.STRING,
-            description: 'Nombre específico de los productos o servicios facturados. Si hay varios productos, enumera obligatoriamente sus nombres o marcas separados por comas (ejemplo: "SOILCOP 20L, ABONO NPK"). NUNCA uses frases genéricas y OMITE siempre tasas o cargos de reciclaje como "SCRAP AEVAE".',
-          },
-          categoria: {
-            type: Type.STRING,
-            description: 'Categoría contable sugerida',
-          },
-          base_imponible: {
-            type: Type.NUMBER,
-            description: 'Base imponible total en euros',
-          },
-          tipo_iva: {
-            type: Type.NUMBER,
-            description: 'Porcentaje de IVA general (21, 10, 4, 0). Si hay múltiples tipos de IVA distintos en la factura, indica -1.',
-          },
-          cuota_iva: {
-            type: Type.NUMBER,
-            description: 'Cuota TOTAL de IVA en euros sumando todos los tipos desglosados en el documento.',
-          },
-          tipo_irpf: {
-            type: Type.NUMBER,
-            description: 'Porcentaje de retención IRPF (15, 7, 0)',
-          },
-          cuota_irpf: {
-            type: Type.NUMBER,
-            description: 'Cuota de retención IRPF en euros',
-          },
-          total: {
-            type: Type.NUMBER,
-            description: 'Total final a pagar o cobrar en euros',
-          },
-          metodo_pago: {
-            type: Type.STRING,
-            description: 'Forma de pago (Transferencia, Tarjeta, Domiciliación, Efectivo, etc.)',
-          },
-          deducibilidad: {
-            type: Type.STRING,
-            description: "'total', 'ticket_simplificado', o 'parcial'",
-          },
-          motivo_deducibilidad: {
-            type: Type.STRING,
-            description: 'Explicación del criterio de deducibilidad para la asesoría',
-          },
-          desglose_iva: {
-            type: Type.ARRAY,
-            description: 'Desglose de bases y cuotas por cada tipo impositivo si existen en el documento',
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                base: { type: Type.NUMBER },
-                tipo_iva: { type: Type.NUMBER },
-                cuota_iva: { type: Type.NUMBER },
-              },
-              required: ['base', 'tipo_iva', 'cuota_iva'],
-            },
-          },
-          items: {
-            type: Type.ARRAY,
-            description: 'Desglose individual de productos o servicios',
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                descripcion: { type: Type.STRING },
-                cantidad: { type: Type.NUMBER },
-                precio_unitario: { type: Type.NUMBER },
-                total_linea: { type: Type.NUMBER },
-                tipo_iva: { type: Type.NUMBER, description: 'Porcentaje de IVA aplicable a esta línea' },
-              },
-              required: ['descripcion', 'total_linea'],
-            },
-          },
+          responseJsonSchema: GEMINI_RESPONSE_JSON_SCHEMA,
         },
-        required: [
-          'tipo',
-          'numero_factura',
-          'fecha',
-          'emisor_nombre',
-          'emisor_cif',
-          'concepto',
-          'base_imponible',
-          'total',
-        ],
-      },
-    },
-  });
+      });
       if (response && response.text) {
         break; // Éxito con este modelo
       }
@@ -265,150 +150,22 @@ Reglas clave de auditoría:
     throw new Error(`Error al decodificar respuesta JSON de Gemini: ${err.message}`);
   }
 
-  const raw = ExtractedInvoiceSchema.parse(rawJson);
+  return ExtractedInvoiceSchema.parse(rawJson);
+}
 
-  // Consistency checks and normalizations
-  const tipo: InvoiceType = raw.tipo === 'emitida' ? 'emitida' : 'recibida';
-  const base_imponible = Number(raw.base_imponible) || 0;
-  const cuota_iva = Number(raw.cuota_iva) || 0;
-  const tipo_irpf = Number(raw.tipo_irpf) || 0;
-  const cuota_irpf = Number(raw.cuota_irpf) || 0;
-  const total = Number(raw.total) || Number((base_imponible + cuota_iva - cuota_irpf).toFixed(2));
-
-  // Multi-rate VAT handling
-  const desglose_iva = Array.isArray(raw.desglose_iva)
-    ? raw.desglose_iva.map((d: any) => ({
-        base: Number(d.base) || 0,
-        tipo_iva: Number(d.tipo_iva) || 0,
-        cuota_iva: Number(d.cuota_iva) || 0,
-      }))
-    : [];
-
-  let tipo_iva = Number(raw.tipo_iva);
-
-  // If there are multiple tax rates in desglose_iva or in items
-  const itemVatRates = new Set(
-    raw.items
-      ?.map((it: any) => Number(it.tipo_iva))
-      .filter((t: number) => !isNaN(t) && t > 0) || []
-  );
-
-  if (desglose_iva.length > 1 || itemVatRates.size > 1) {
-    tipo_iva = -1; // Múltiple / Mixto
-  } else if (desglose_iva.length === 1 && (isNaN(tipo_iva) || tipo_iva === -1)) {
-    tipo_iva = desglose_iva[0].tipo_iva;
-  } else if (isNaN(tipo_iva)) {
-    tipo_iva = 21;
-  }
-
-  // Check if cuota_iva significantly differs from single rate (e.g. 86.50 != 700 * 0.21)
-  if (tipo_iva > 0 && base_imponible > 0) {
-    const expectedCuota = Number((base_imponible * (tipo_iva / 100)).toFixed(2));
-    if (Math.abs(expectedCuota - cuota_iva) > 0.10) {
-      tipo_iva = -1;
-    }
-  }
-
-  // Default due date calculation
-  let fecha_vencimiento = raw.fecha_vencimiento;
-  if (!fecha_vencimiento && raw.fecha) {
-    try {
-      const d = new Date(raw.fecha);
-      d.setDate(d.getDate() + 30);
-      fecha_vencimiento = d.toISOString().split('T')[0];
-    } catch {
-      fecha_vencimiento = raw.fecha;
-    }
-  }
-
-  // Deductibility verification
-  let deducibilidad: DeducibilidadStatus = 'total';
-  let motivo_deducibilidad = raw.motivo_deducibilidad || 'Factura completa válida.';
-
-  if (tipo === 'recibida') {
-    if (raw.es_ticket_simplificado || !raw.receptor_cif || raw.deducibilidad === 'ticket_simplificado') {
-      deducibilidad = 'ticket_simplificado';
-      motivo_deducibilidad = 'Ticket simplificado sin CIF del cliente. IVA no deducible en Modelo 303 (solo deducible en IRPF).';
-    } else if (raw.deducibilidad === 'parcial') {
-      deducibilidad = 'parcial';
-      motivo_deducibilidad = raw.motivo_deducibilidad || 'Deducibilidad parcial.';
-    } else {
-      deducibilidad = 'total';
-      motivo_deducibilidad = 'Factura completa con CIF receptor y emisor. 100% deducible.';
-    }
-  }
-
-  // Sanitize items with individual line VAT rates
-  const items: InvoiceItem[] = Array.isArray(raw.items)
-    ? raw.items.map((it: any) => ({
-        descripcion: String(it.descripcion || 'Producto / Servicio').trim(),
-        cantidad: Number(it.cantidad) || 1,
-        precio_unitario: Number(it.precio_unitario) || Number(it.total_linea) || 0,
-        total_linea: Number(it.total_linea) || Number(it.precio_unitario) || 0,
-        tipo_iva: it.tipo_iva !== undefined && !isNaN(Number(it.tipo_iva)) ? Number(it.tipo_iva) : (tipo_iva > 0 ? tipo_iva : 21),
-      }))
-    : [];
-
-  // Determine the best detailed concepto, omitting SCRAP AEVAE and eco-rates:
-  const isOmittedItem = (desc: string) => {
-    if (!desc) return true;
-    const n = desc.trim().toLowerCase();
-    return n === 'producto / servicio' || /scrap\s*aevae/i.test(n) || /\baevae\b/i.test(n);
-  };
-
-  const filterOmittedText = (text: string) => {
-    if (!text) return '';
-    return text
-      .split(',')
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0 && !isOmittedItem(p))
-      .join(', ');
-  };
-
-  let concepto = filterOmittedText(String(raw.concepto || '').trim());
-  const validItemNames: string[] = [];
-  const seenNames = new Set<string>();
-
-  for (const it of items) {
-    const desc = it.descripcion.trim();
-    if (isOmittedItem(desc)) continue;
-    if (!seenNames.has(desc.toLowerCase())) {
-      seenNames.add(desc.toLowerCase());
-      validItemNames.push(desc);
-    }
-  }
-
-  const isGenericConcept = !concepto || 
-    /^(compra de productos|compra de materiales|compra de insumos|compra de materias primas|compra de fertilizantes|compra de material|materiales agr[ií]colas|productos agr[ií]colas|compra \/ servicio|varios productos|factura de compra|gastos financieros \()/i.test(concepto) ||
-    concepto.toLowerCase().startsWith('compra de');
-
-  if (validItemNames.length > 0 && (isGenericConcept || validItemNames.length > 1)) {
-    concepto = validItemNames.join(', ');
-  } else if (!concepto) {
-    concepto = validItemNames.length > 0 ? validItemNames.join(', ') : 'Compra / Servicio';
-  }
-
-  return {
-    tipo,
-    numero_factura: String(raw.numero_factura || 'S/N'),
-    fecha: String(raw.fecha || new Date().toISOString().split('T')[0]),
-    fecha_vencimiento: fecha_vencimiento || undefined,
-    emisor_nombre: String(raw.emisor_nombre || 'Proveedor Desconocido'),
-    emisor_cif: String(raw.emisor_cif || '').toUpperCase(),
-    receptor_nombre: raw.receptor_nombre ? String(raw.receptor_nombre) : undefined,
-    receptor_cif: raw.receptor_cif ? String(raw.receptor_cif).toUpperCase() : undefined,
-    concepto,
-    categoria: String(raw.categoria || 'Otros Gastos Deducibles'),
-    base_imponible,
-    tipo_iva,
-    cuota_iva,
-    tipo_irpf,
-    cuota_irpf,
-    total,
-    metodo_pago: String(raw.metodo_pago || 'Transferencia'),
-    deducibilidad,
-    motivo_deducibilidad,
-    desglose_iva,
-    items,
-  };
+/**
+ * Full OCR extraction: raw Gemini response + fiscal/concepto post-processing.
+ *
+ * Kept as the public entrypoint for callers that want the finished
+ * `ExtractedInvoiceData` in one call. Ingestion pipelines inject the raw
+ * adapter instead so post-processing runs in exactly one place.
+ */
+export async function extractInvoiceWithGemini(
+  fileBuffer: Buffer,
+  mimeType: string,
+  userApiKey?: string
+): Promise<ExtractedInvoiceData> {
+  const settings = getSettings();
+  const raw = await extractRawInvoiceWithGemini(fileBuffer, mimeType, userApiKey);
+  return postProcessExtractedInvoice(raw, settings);
 }

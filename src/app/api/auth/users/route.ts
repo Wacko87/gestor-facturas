@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllUsers, createUser, deleteUser, verifyApiAuth, safeErrorMessage } from '@/lib/auth';
+import { getAllUsers, createUser, deleteUser, verifyApiAuth, requireAdminAuth, safeErrorMessage } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,14 +18,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await verifyApiAuth(req);
-    if (!session.valid || !session.user) {
-      return NextResponse.json({ success: false, error: session.error || 'No autorizado' }, { status: 401 });
-    }
-
-    // Control RBAC: Solo el administrador principal puede dar de alta nuevos usuarios
-    if (!session.user.is_default && session.user.username.toLowerCase() !== 'admin') {
-      return NextResponse.json({ success: false, error: 'Solo el administrador principal puede crear nuevos usuarios.' }, { status: 403 });
+    const admin = await requireAdminAuth(req);
+    if (!admin.ok) {
+      return NextResponse.json({ success: false, error: admin.error || 'No autorizado' }, { status: admin.status });
     }
 
     const body = await req.json();
@@ -49,14 +44,13 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const admin = await requireAdminAuth(req);
+    if (!admin.ok) {
+      return NextResponse.json({ success: false, error: admin.error || 'No autorizado' }, { status: admin.status });
+    }
     const session = await verifyApiAuth(req);
     if (!session.valid || !session.user) {
       return NextResponse.json({ success: false, error: session.error || 'No autorizado' }, { status: 401 });
-    }
-
-    // Control RBAC: Solo el administrador principal puede eliminar usuarios
-    if (!session.user.is_default && session.user.username.toLowerCase() !== 'admin') {
-      return NextResponse.json({ success: false, error: 'Solo el administrador principal puede eliminar usuarios.' }, { status: 403 });
     }
 
     const body = await req.json();

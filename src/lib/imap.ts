@@ -1,9 +1,7 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
-import fs from 'fs';
-import path from 'path';
-import { getSettings, createInvoice, checkDuplicateInvoice, getProcessedInboxUids, recordProcessedInboxEmail } from './db';
-import { extractInvoiceWithGemini } from './ai';
+import { getSettings, getProcessedInboxUids, recordProcessedInboxEmail } from './db';
+import { ingestInvoice } from './ingestion';
 import { BusinessSettings, Invoice } from './types';
 
 export interface ImapTestResult {
@@ -317,68 +315,29 @@ export async function syncInvoicesFromImap(
             const originalName = att.filename || `factura_email_${Date.now()}.pdf`;
 
             try {
-              // 1. Extract invoice data with Gemini OCR
-              const extracted = await extractInvoiceWithGemini(buffer, 'application/pdf');
+              // OCR + dedupe + staging + persistence live in the ingestion pipeline.
+              const result = await ingestInvoice({
+                buffer,
+                mimeType: 'application/pdf',
+                originalName,
+                defaults: {
+                  concepto: parsed.subject || 'Factura recibida por email',
+                  metodo_pago: 'Domiciliación',
+                },
+              });
 
-              // 2. Check duplicate
-              const dupCheck = checkDuplicateInvoice(
-                extracted.emisor_cif,
-                extracted.numero_factura,
-                extracted.total
-              );
-
-              if (dupCheck.isDuplicate) {
-                console.log(`[IMAP] Duplicado exacto omitido: ${extracted.emisor_cif} - ${extracted.numero_factura} (${extracted.total} €)`);
+              if (result.status === 'duplicate') {
+                console.log(`[IMAP] Duplicado exacto omitido: ${result.invoice.emisor_cif} - ${result.invoice.numero_factura} (${result.invoice.total} €)`);
                 duplicatesSkipped++;
                 messageDuplicates++;
                 continue;
               }
 
-              if (dupCheck.isSimilar) {
-                console.log(`[IMAP] Importando factura con importe coincidente (${extracted.total} €) pero número distinto (${extracted.numero_factura})`);
+              if (result.similar) {
+                console.log(`[IMAP] Importando factura con importe coincidente (${result.invoice.total} €) pero número distinto (${result.invoice.numero_factura})`);
               }
 
-              // 3. Save temporary file to uploads
-              const uploadDir = path.join(process.cwd(), 'uploads');
-              if (!fs.existsSync(uploadDir)) {
-                fs.mkdirSync(uploadDir, { recursive: true });
-              }
-              const tempFileName = `${Date.now()}_email_${originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-              const tempFilePath = path.join(uploadDir, tempFileName);
-              fs.writeFileSync(tempFilePath, buffer);
-
-              // 4. Create invoice (automatically moved to organized storage hierarchy with cross-device EXDEV protection)
-              const saved = createInvoice({
-                tipo: extracted.tipo,
-                numero_factura: extracted.numero_factura,
-                fecha: extracted.fecha,
-                fecha_vencimiento: extracted.fecha_vencimiento,
-                trimestre: 1, // Auto-computed in createInvoice
-                ano: 2026,
-                emisor_nombre: extracted.emisor_nombre,
-                emisor_cif: extracted.emisor_cif,
-                receptor_nombre: extracted.receptor_nombre,
-                receptor_cif: extracted.receptor_cif,
-                concepto: extracted.concepto || parsed.subject || 'Factura recibida por email',
-                categoria: extracted.categoria || 'Otros Gastos Deducibles',
-                base_imponible: extracted.base_imponible,
-                tipo_iva: extracted.tipo_iva,
-                cuota_iva: extracted.cuota_iva,
-                tipo_irpf: extracted.tipo_irpf,
-                cuota_irpf: extracted.cuota_irpf,
-                total: extracted.total,
-                metodo_pago: extracted.metodo_pago || 'Domiciliación',
-                estado_pago: 'pendiente',
-                informada_asesoria: 0,
-                deducibilidad: extracted.deducibilidad,
-                motivo_deducibilidad: extracted.motivo_deducibilidad,
-                archivo_nombre_original: originalName,
-                archivo_ruta: tempFilePath,
-                archivo_mime: 'application/pdf',
-                items: extracted.items,
-              });
-
-              invoicesCreated.push(saved);
+              invoicesCreated.push(result.invoice);
               messageInvoicesCreated++;
             } catch (ocrErr: any) {
               errors.push(`Error en adjunto "${originalName}" de "${parsed.from?.text || parsed.subject || 'email'}": ${ocrErr.message}`);

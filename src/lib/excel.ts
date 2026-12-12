@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { Invoice, QuarterStats } from './types';
+import type { Invoice, QuarterStats } from './types';
 
 /** Neutralizes Excel/CSV formula injection prefixes (=, +, -, @, tab, CR). */
 export function sanitizeExcelCell(value: string | null | undefined): string {

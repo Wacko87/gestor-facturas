@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
-import { verifyApiAuth } from '@/lib/auth';
-import { getPortalToken, getInvoicePeriodByFilename } from '@/lib/db';
-import { checkLoginRateLimit, recordFailedLogin, resetLoginRateLimit } from '@/lib/rate-limit';
+import { verifyApiAuth, verifyPortalAccess } from '@/lib/auth';
+import { resolveInvoiceFilePath } from '@/lib/storage';
+import { getInvoicePeriodByFilename } from '@/lib/db';
 
 export async function GET(
   req: NextRequest,
@@ -20,46 +20,16 @@ export async function GET(
       if (!portalTokenStr) {
         return new NextResponse('Acceso denegado: Se requiere autenticación.', { status: 401 });
       }
-      const portalToken = getPortalToken(portalTokenStr);
-      if (!portalToken || !portalToken.activo) {
-        return new NextResponse('Acceso denegado: Enlace de acceso no válido o revocado.', { status: 403 });
-      }
-      if (portalToken.fecha_expiracion) {
-        const expDate = new Date(portalToken.fecha_expiracion);
-        if (new Date() > expDate) {
-          return new NextResponse('Acceso denegado: Este enlace de acceso ha caducado.', { status: 410 });
-        }
-      }
+      const pinCookie = req.cookies.get(`gestor_portal_pin_${portalTokenStr}`)?.value;
+      const providedPin = req.headers.get('x-portal-pin') || pinCookie;
+      const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown-portal-client';
 
-      // Validar PIN si el enlace de portal lo requiere (con rate limit anti-fuerza bruta)
-      if (portalToken.pin_code && portalToken.pin_code.trim().length > 0) {
-        const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown-portal-client';
-        const rateLimitKey = `portal_pin_${portalTokenStr}_${clientIp}`;
-        const rateLimit = checkLoginRateLimit(rateLimitKey, 5, 15 * 60 * 1000);
-        if (!rateLimit.allowed) {
-          return new NextResponse(`Demasiados intentos incorrectos de PIN. Espera ${rateLimit.retryAfterSeconds}s.`, { status: 429 });
-        }
-
-        const expectedPin = portalToken.pin_code.trim();
-        const pinCookie = req.cookies.get(`gestor_portal_pin_${portalTokenStr}`)?.value;
-        const providedPin = (req.headers.get('x-portal-pin') || pinCookie || '').trim();
-        let pinMatches = false;
-        if (expectedPin.length > 0 && providedPin.length === expectedPin.length) {
-          let diff = 0;
-          for (let i = 0; i < expectedPin.length; i++) {
-            diff |= expectedPin.charCodeAt(i) ^ providedPin.charCodeAt(i);
-          }
-          pinMatches = (diff === 0);
-        }
-        if (!pinMatches) {
-          if (providedPin) {
-            recordFailedLogin(rateLimitKey, 5, 15 * 60 * 1000);
-          }
-          return new NextResponse('Acceso denegado: Se requiere código PIN de acceso válido.', { status: 403 });
-        }
-        resetLoginRateLimit(rateLimitKey);
+      const access = verifyPortalAccess({ token: portalTokenStr, providedPin, clientIp });
+      if (!access.ok) {
+        const status = access.status === 404 ? 403 : access.status;
+        return new NextResponse(`Acceso denegado: ${access.error}`, { status });
       }
-      validatedPortalToken = portalToken;
+      validatedPortalToken = access.portalToken;
     }
     const { filepath } = await params;
     if (!filepath || filepath.length === 0) {
@@ -69,40 +39,16 @@ export async function GET(
     // Join path segments
     const joinedPath = filepath.join('/');
 
-    // Prevent directory traversal attacks
-    const normalized = path.normalize(joinedPath).replace(/^(\.\.[\/\\])+/, '');
-    
-    // Strip leading prefixes if present
-    const cleanSubPath = normalized.replace(/^(\/?(app\/)?(storage|uploads)\/)/, '');
+    // Single path authority: normalizes, strips prefixes, enforces the sandbox.
+    const fullPath = resolveInvoiceFilePath(joinedPath);
+    const normalized = path.normalize(joinedPath);
     const filenameOnly = path.basename(normalized);
 
-    const storageDir = path.resolve(process.cwd(), 'storage');
-    const uploadsDir = path.resolve(process.cwd(), 'uploads');
-
-    // ONLY search inside storage and uploads directories
-    const candidates = [
-      path.join(storageDir, cleanSubPath),
-      path.join(uploadsDir, cleanSubPath),
-      path.join(storageDir, filenameOnly),
-      path.join(uploadsDir, filenameOnly),
-    ];
-
-    let fullPath = candidates.find((p) => {
-      try {
-        return fs.existsSync(p) && !fs.statSync(p).isDirectory();
-      } catch {
-        return false;
-      }
-    });
-
     if (!fullPath) {
-      return new NextResponse('Archivo no encontrado', { status: 404 });
-    }
-
-    const resolved = path.resolve(fullPath);
-    // Strict directory sandbox enforcement (with trailing separator to block sibling prefix matches)
-    if (!resolved.startsWith(storageDir + path.sep) && !resolved.startsWith(uploadsDir + path.sep)) {
-      return new NextResponse('Acceso denegado: fuera del almacén permitido', { status: 403 });
+      const attemptedTraversal = normalized.split(/[\\/]+/).includes('..');
+      return attemptedTraversal
+        ? new NextResponse('Acceso denegado: fuera del almacén permitido', { status: 403 })
+        : new NextResponse('Archivo no encontrado', { status: 404 });
     }
 
     // Si el acceso es mediante portal_token, exigir que el archivo pertenezca a una factura del año y trimestre autorizados

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { settingsApi, inboxApi, authApi } from '@/lib/api-client';
 import { 
   Settings as SettingsIcon, 
   Building, 
@@ -82,18 +83,13 @@ export default function SettingsPage() {
     setTestingSmtp(true);
     setSmtpTestResult(null);
     try {
-      const res = await fetch('/api/settings/test-smtp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          smtp_host: formData.smtp_host,
-          smtp_port: formData.smtp_port,
-          smtp_user: formData.smtp_user,
-          smtp_pass: formData.smtp_pass,
-          smtp_secure: formData.smtp_secure,
-        }),
+      const { data } = await settingsApi.testSmtp({
+        smtp_host: formData.smtp_host,
+        smtp_port: formData.smtp_port,
+        smtp_user: formData.smtp_user,
+        smtp_pass: formData.smtp_pass,
+        smtp_secure: formData.smtp_secure,
       });
-      const data = await res.json();
       setSmtpTestResult(data);
     } catch (err: any) {
       setSmtpTestResult({ success: false, message: err.message });
@@ -105,18 +101,13 @@ export default function SettingsPage() {
   const handleDetectFolders = async () => {
     setDetectingFolders(true);
     try {
-      const res = await fetch('/api/inbox/folders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imap_host: formData.imap_host,
-          imap_port: formData.imap_port,
-          imap_user: formData.imap_user,
-          imap_pass: formData.imap_pass,
-          imap_secure: formData.imap_secure,
-        }),
+      const { data } = await inboxApi.detectFolders({
+        imap_host: formData.imap_host,
+        imap_port: formData.imap_port,
+        imap_user: formData.imap_user,
+        imap_pass: formData.imap_pass,
+        imap_secure: formData.imap_secure,
       });
-      const data = await res.json();
       if (data.success && Array.isArray(data.folders)) {
         setDetectedFolders(data.folders);
         const match = data.folders.find((f: string) => f.toLowerCase().includes('factura'));
@@ -137,20 +128,15 @@ export default function SettingsPage() {
     setTestingImap(true);
     setImapTestResult(null);
     try {
-      const res = await fetch('/api/settings/test-imap', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imap_host: formData.imap_host,
-          imap_port: formData.imap_port,
-          imap_user: formData.imap_user,
-          imap_pass: formData.imap_pass,
-          imap_secure: formData.imap_secure,
-          imap_folder: formData.imap_folder,
-          periodo: periodoSync,
-        }),
+      const { data } = await settingsApi.testImap({
+        imap_host: formData.imap_host,
+        imap_port: formData.imap_port,
+        imap_user: formData.imap_user,
+        imap_pass: formData.imap_pass,
+        imap_secure: formData.imap_secure,
+        imap_folder: formData.imap_folder,
+        periodo: periodoSync,
       });
-      const data = await res.json();
       setImapTestResult(data);
       if (data.success && Array.isArray(data.mailboxes)) {
         setDetectedFolders(data.mailboxes);
@@ -166,29 +152,15 @@ export default function SettingsPage() {
     setSyncingImap(true);
     setImapSyncResult(null);
     try {
-      const res = await fetch('/api/inbox/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imap_host: formData.imap_host,
-          imap_port: formData.imap_port,
-          imap_user: formData.imap_user,
-          imap_pass: formData.imap_pass,
-          imap_secure: formData.imap_secure,
-          imap_folder: formData.imap_folder,
-          periodo: periodoSync,
-        }),
+      const { data } = await inboxApi.sync({
+        imap_host: formData.imap_host,
+        imap_port: formData.imap_port,
+        imap_user: formData.imap_user,
+        imap_pass: formData.imap_pass,
+        imap_secure: formData.imap_secure,
+        imap_folder: formData.imap_folder,
+        periodo: periodoSync,
       });
-      const text = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        if (res.status === 504 || text.includes('504 Gateway Time-out')) {
-          throw new Error('El servidor tardó más del tiempo límite de conexión (504 Gateway Timeout). El escaneo de facturas puede haberse completado o continuar en curso en el servidor.');
-        }
-        throw new Error(`Error inesperado del servidor (${res.status}): ${text.slice(0, 150)}`);
-      }
       setImapSyncResult(data);
     } catch (err: any) {
       setImapSyncResult({ success: false, errors: [err.message] });
@@ -198,9 +170,8 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    fetch('/api/settings')
-      .then((res) => res.json())
-      .then((data) => {
+    settingsApi.get()
+      .then(({ data }) => {
         if (data.success && data.settings) {
           setFormData(data.settings);
         }
@@ -208,9 +179,8 @@ export default function SettingsPage() {
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
 
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
+    authApi.me()
+      .then(({ data }) => {
         if (data.authenticated && data.user) {
           setAuthData((prev) => ({
             ...prev,
@@ -226,9 +196,8 @@ export default function SettingsPage() {
   }, []);
 
   const fetchUsers = () => {
-    fetch('/api/auth/users')
-      .then((res) => res.json())
-      .then((data) => {
+    authApi.listUsers()
+      .then(({ data }) => {
         if (data.success && Array.isArray(data.users)) {
           setUsersList(data.users);
         }
@@ -241,13 +210,8 @@ export default function SettingsPage() {
     setCreatingUser(true);
     setUserActionMsg(null);
     try {
-      const res = await fetch('/api/auth/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newUserData),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const { ok, data } = await authApi.createUser(newUserData);
+      if (!ok || !data.success) {
         throw new Error(data.error || 'Error al crear usuario');
       }
       setUserActionMsg({ type: 'success', text: data.message });
@@ -268,13 +232,8 @@ export default function SettingsPage() {
     }
     setUserActionMsg(null);
     try {
-      const res = await fetch('/api/auth/users', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: usernameToDelete }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const { ok, data } = await authApi.deleteUser(usernameToDelete);
+      if (!ok || !data.success) {
         throw new Error(data.error || 'Error al eliminar usuario');
       }
       setUserActionMsg({ type: 'success', text: data.message });
@@ -315,19 +274,14 @@ export default function SettingsPage() {
     }
 
     try {
-      const res = await fetch('/api/auth/change-credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_password: authData.currentPassword,
-          new_username: authData.newUsername.trim(),
-          new_password: authData.newPassword || undefined,
-          confirm_password: authData.confirmPassword || undefined,
-        }),
+      const { ok, data } = await authApi.changeCredentials({
+        current_password: authData.currentPassword,
+        new_username: authData.newUsername.trim(),
+        new_password: authData.newPassword || undefined,
+        confirm_password: authData.confirmPassword || undefined,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      if (!ok || !data.success) {
         throw new Error(data.error || 'Error al actualizar credenciales');
       }
 
@@ -364,12 +318,7 @@ export default function SettingsPage() {
     setErrorMsg(null);
 
     try {
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-      const data = await res.json();
+      const { data } = await settingsApi.save(formData);
       if (!data.success) throw new Error(data.error || 'Error al guardar configuración');
       setSuccessMsg('¡Configuración guardada correctamente!');
       setTimeout(() => setSuccessMsg(null), 3000);

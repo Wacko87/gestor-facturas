@@ -1,4 +1,4 @@
-// In-memory sliding window rate limiter for login brute-force mitigation
+// Generic in-memory sliding window rate limiter (with optional injectable clock for tests)
 
 interface RateLimitEntry {
   attempts: number;
@@ -23,42 +23,42 @@ if (typeof setInterval !== 'undefined') {
   }
 }
 
-export function checkLoginRateLimit(
-  ipOrKey: string,
+export function checkRateLimit(
+  key: string,
   maxAttempts: number = 5,
-  windowMs: number = 15 * 60 * 1000
-): { allowed: boolean; remainingAttempts: number; retryAfterSeconds?: number } {
-  const now = Date.now();
-  const entry = memoryStore.get(ipOrKey);
+  windowMs: number = 15 * 60 * 1000,
+  now: number = Date.now()
+): { allowed: boolean; remainingAttempts: number; remaining: number; retryAfterSeconds?: number } {
+  const entry = memoryStore.get(key);
 
   if (!entry) {
-    return { allowed: true, remainingAttempts: maxAttempts };
+    return { allowed: true, remainingAttempts: maxAttempts, remaining: maxAttempts };
   }
 
   // If currently blocked
   if (entry.blockedUntil > now) {
     const retryAfterSeconds = Math.ceil((entry.blockedUntil - now) / 1000);
-    return { allowed: false, remainingAttempts: 0, retryAfterSeconds };
+    return { allowed: false, remainingAttempts: 0, remaining: 0, retryAfterSeconds };
   }
 
   // If window expired, reset
   if (now - entry.firstAttempt > windowMs) {
-    memoryStore.delete(ipOrKey);
-    return { allowed: true, remainingAttempts: maxAttempts };
+    memoryStore.delete(key);
+    return { allowed: true, remainingAttempts: maxAttempts, remaining: maxAttempts };
   }
 
   const remaining = Math.max(0, maxAttempts - entry.attempts);
-  return { allowed: remaining > 0, remainingAttempts: remaining };
+  return { allowed: remaining > 0, remainingAttempts: remaining, remaining };
 }
 
-export function recordFailedLogin(
-  ipOrKey: string,
+export function consumeRateLimit(
+  key: string,
   maxAttempts: number = 5,
   windowMs: number = 15 * 60 * 1000,
-  blockDurationMs: number = 15 * 60 * 1000
-): { remainingAttempts: number; isBlocked: boolean; retryAfterSeconds?: number } {
-  const now = Date.now();
-  let entry = memoryStore.get(ipOrKey);
+  blockDurationMs: number = windowMs,
+  now: number = Date.now()
+): { remainingAttempts: number; remaining: number; isBlocked: boolean; retryAfterSeconds?: number } {
+  let entry = memoryStore.get(key);
 
   if (!entry || (now - entry.firstAttempt > windowMs && entry.blockedUntil <= now)) {
     entry = { attempts: 1, firstAttempt: now, blockedUntil: 0 };
@@ -68,15 +68,48 @@ export function recordFailedLogin(
 
   if (entry.attempts >= maxAttempts) {
     entry.blockedUntil = now + blockDurationMs;
-    memoryStore.set(ipOrKey, entry);
+    memoryStore.set(key, entry);
     const retryAfterSeconds = Math.ceil(blockDurationMs / 1000);
-    return { remainingAttempts: 0, isBlocked: true, retryAfterSeconds };
+    return { remainingAttempts: 0, remaining: 0, isBlocked: true, retryAfterSeconds };
   }
 
-  memoryStore.set(ipOrKey, entry);
-  return { remainingAttempts: maxAttempts - entry.attempts, isBlocked: false };
+  memoryStore.set(key, entry);
+  const remaining = maxAttempts - entry.attempts;
+  return { remainingAttempts: remaining, remaining, isBlocked: false };
+}
+
+export function resetRateLimit(key: string): void {
+  memoryStore.delete(key);
+}
+
+// Backward-compatible login aliases
+export function checkLoginRateLimit(
+  ipOrKey: string,
+  maxAttempts: number = 5,
+  windowMs: number = 15 * 60 * 1000
+): { allowed: boolean; remainingAttempts: number; retryAfterSeconds?: number } {
+  const res = checkRateLimit(ipOrKey, maxAttempts, windowMs);
+  return {
+    allowed: res.allowed,
+    remainingAttempts: res.remainingAttempts,
+    retryAfterSeconds: res.retryAfterSeconds,
+  };
+}
+
+export function recordFailedLogin(
+  ipOrKey: string,
+  maxAttempts: number = 5,
+  windowMs: number = 15 * 60 * 1000,
+  blockDurationMs: number = 15 * 60 * 1000
+): { remainingAttempts: number; isBlocked: boolean; retryAfterSeconds?: number } {
+  const res = consumeRateLimit(ipOrKey, maxAttempts, windowMs, blockDurationMs);
+  return {
+    remainingAttempts: res.remainingAttempts,
+    isBlocked: res.isBlocked,
+    retryAfterSeconds: res.retryAfterSeconds,
+  };
 }
 
 export function resetLoginRateLimit(ipOrKey: string): void {
-  memoryStore.delete(ipOrKey);
+  resetRateLimit(ipOrKey);
 }

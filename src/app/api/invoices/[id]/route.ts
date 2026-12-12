@@ -3,6 +3,7 @@ import { getInvoiceById, updateInvoice, deleteInvoice, getSettings } from '@/lib
 import { requireApiAuth } from '@/lib/auth';
 import { isAllowedInvoiceFilePath } from '@/lib/storage';
 import { auditInvoiceLegality } from '@/lib/fiscalAudit';
+import { validateInvoiceAmounts } from '@/lib/fiscal-domain';
 
 export async function GET(
   req: NextRequest,
@@ -43,28 +44,9 @@ export async function PUT(
       );
     }
 
-    const numFields = ['base_imponible', 'cuota_iva', 'cuota_irpf', 'total'] as const;
-    for (const f of numFields) {
-      if (body[f] !== undefined && body[f] !== null) {
-        const val = Number(body[f]);
-        if (!Number.isFinite(val) || Math.abs(val) > 10_000_000) {
-          return NextResponse.json(
-            { success: false, error: `Importe fuera de rango válido en ${f}.` },
-            { status: 400 }
-          );
-        }
-      }
-    }
-    for (const pctField of ['tipo_iva', 'tipo_irpf'] as const) {
-      if (body[pctField] !== undefined && body[pctField] !== null) {
-        const pct = Number(body[pctField]);
-        if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-          return NextResponse.json(
-            { success: false, error: `Porcentaje inválido en ${pctField} (debe estar entre 0 y 100).` },
-            { status: 400 }
-          );
-        }
-      }
+    const validationError = validateInvoiceAmounts(body);
+    if (validationError) {
+      return NextResponse.json({ success: false, error: validationError }, { status: 400 });
     }
 
     const force = req.nextUrl.searchParams.get('force') === 'true';

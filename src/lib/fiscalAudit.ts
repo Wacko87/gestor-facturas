@@ -1,4 +1,8 @@
-import { Invoice } from './types';
+import type { Invoice } from './types';
+import {
+  FISCAL_ROUNDING_TOLERANCE,
+  normalizeFiscalId,
+} from './fiscal-domain';
 
 // Algoritmo oficial de validación de NIF/NIE/CIF español
 export function validarIdentificacionFiscal(identificador?: string): { valido: boolean; tipo: 'DNI/NIF' | 'NIE' | 'CIF' | 'VIES' | 'DESCONOCIDO'; mensaje: string } {
@@ -6,7 +10,7 @@ export function validarIdentificacionFiscal(identificador?: string): { valido: b
     return { valido: false, tipo: 'DESCONOCIDO', mensaje: 'Identificador vacío' };
   }
 
-  const clean = identificador.trim().toUpperCase().replace(/[\s\-_.]/g, '');
+  const clean = normalizeFiscalId(identificador);
   if (!clean || clean.length < 8 || clean.length > 12) {
     return { valido: false, tipo: 'DESCONOCIDO', mensaje: 'Longitud de NIF/CIF incorrecta' };
   }
@@ -153,8 +157,8 @@ export function auditInvoiceLegality(invoice: Partial<Invoice>, titularCif?: str
       const valReceptor = validarIdentificacionFiscal(invoice.receptor_cif);
       cifReceptorValido = valReceptor.valido;
       if (titularCif) {
-        const cleanTitular = titularCif.toUpperCase().replace(/[\s\-_.]/g, '');
-        const cleanRec = invoice.receptor_cif.toUpperCase().replace(/[\s\-_.]/g, '');
+        const cleanTitular = normalizeFiscalId(titularCif);
+        const cleanRec = normalizeFiscalId(invoice.receptor_cif);
         tieneDatosTitular = cleanTitular === cleanRec;
       } else {
         tieneDatosTitular = cifReceptorValido;
@@ -218,7 +222,7 @@ export function auditInvoiceLegality(invoice: Partial<Invoice>, titularCif?: str
 
   const totalCalculado = Number((base + cuotaIva - cuotaIrpf).toFixed(2));
   const diffMatematica = Math.abs(total - totalCalculado);
-  const matematicasCuadran = diffMatematica <= 0.05; // Margen de 5 céntimos por redondeos
+  const matematicasCuadran = diffMatematica <= FISCAL_ROUNDING_TOLERANCE; // Margen de 5 céntimos por redondeos
 
   checklist.push({
     titulo: 'Cuadre Tributario (Base + IVA - IRPF = Total)',

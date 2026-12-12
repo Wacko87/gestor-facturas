@@ -22,7 +22,8 @@ import {
   PiggyBank,
   CalendarCheck,
   BarChart3,
-  Coins
+  Coins,
+  Printer
 } from 'lucide-react';
 import { Invoice, QuarterStats, FiscalHucha } from '@/lib/types';
 import InvoiceDetailModal from '@/components/InvoiceDetailModal';
@@ -342,6 +343,15 @@ export default function DashboardPage() {
                 <Clock className="w-3 h-3 text-amber-300" />
                 <span>{stats.num_pendientes} pendientes de enviar a gestoría</span>
               </div>
+            )}
+            {stats && (stats.num_pendientes_imprimir || 0) > 0 && (
+              <Link
+                href="/invoices?tipo=recibida&impresa=0"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 text-emerald-200 text-xs font-bold backdrop-blur-sm border border-emerald-400/30 transition-colors"
+              >
+                <Printer className="w-3 h-3 text-emerald-300" />
+                <span>{stats.num_pendientes_imprimir} recibidas sin imprimir</span>
+              </Link>
             )}
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">

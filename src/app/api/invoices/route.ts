@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAllInvoices, getInvoicesPaginated, createInvoice, getQuarterStats, checkDuplicateInvoice } from '@/lib/db';
 import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 import { isAllowedInvoiceFilePath } from '@/lib/storage';
+import { validateInvoiceAmounts } from '@/lib/fiscal-domain';
 import { Invoice } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
@@ -14,6 +15,7 @@ export async function GET(req: NextRequest) {
     const trimestre = searchParams.get('trimestre') ? Number(searchParams.get('trimestre')) : undefined;
     const estado_pago = searchParams.get('estado_pago') || undefined;
     const informada = searchParams.get('informada') || undefined;
+    const impresa = searchParams.get('impresa') || undefined;
     const deducibilidad = searchParams.get('deducibilidad') || undefined;
     const search = searchParams.get('search') || undefined;
     const pageParam = searchParams.get('page');
@@ -25,7 +27,7 @@ export async function GET(req: NextRequest) {
       const page = pageParam ? Math.max(1, parseInt(pageParam, 10) || 1) : 1;
       const limit = limitParam ? Math.max(1, Math.min(100, parseInt(limitParam, 10) || 25)) : 25;
       const result = getInvoicesPaginated(
-        { tipo, ano, trimestre, estado_pago, informada, deducibilidad, search },
+        { tipo, ano, trimestre, estado_pago, informada, impresa, deducibilidad, search },
         page,
         limit
       );
@@ -43,7 +45,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const invoices = getAllInvoices({ tipo, ano, trimestre, estado_pago, informada, deducibilidad, search });
+    const invoices = getAllInvoices({ tipo, ano, trimestre, estado_pago, informada, impresa, deducibilidad, search });
 
     return NextResponse.json({ success: true, invoices, stats });
   } catch (error: any) {
@@ -74,40 +76,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Validación numérica de importes, tipos impositivos y cantidades
-    const numFields = ['base_imponible', 'cuota_iva', 'cuota_irpf', 'total'] as const;
-    for (const f of numFields) {
-      if (body[f] !== undefined && body[f] !== null) {
-        const val = Number(body[f]);
-        if (!Number.isFinite(val) || Math.abs(val) > 10_000_000) {
-          return NextResponse.json(
-            { success: false, error: `Importe fuera de rango válido en ${f}.` },
-            { status: 400 }
-          );
-        }
-      }
-    }
-    for (const pctField of ['tipo_iva', 'tipo_irpf'] as const) {
-      if (body[pctField] !== undefined && body[pctField] !== null) {
-        const pct = Number(body[pctField]);
-        if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-          return NextResponse.json(
-            { success: false, error: `Porcentaje inválido en ${pctField} (debe estar entre 0 y 100).` },
-            { status: 400 }
-          );
-        }
-      }
-    }
-    if (Array.isArray(body.items)) {
-      for (const item of body.items) {
-        const qty = Number(item?.cantidad ?? 1);
-        const price = Number(item?.precio_unitario ?? 0);
-        if (!Number.isFinite(qty) || Math.abs(qty) > 1_000_000 || !Number.isFinite(price) || Math.abs(price) > 10_000_000) {
-          return NextResponse.json(
-            { success: false, error: 'Cantidad o precio unitario fuera de rango válido en las líneas.' },
-            { status: 400 }
-          );
-        }
-      }
+    const validationError = validateInvoiceAmounts(body, { validateItems: true });
+    if (validationError) {
+      return NextResponse.json({ success: false, error: validationError }, { status: 400 });
     }
 
     // Check duplicate warning unless bypassed

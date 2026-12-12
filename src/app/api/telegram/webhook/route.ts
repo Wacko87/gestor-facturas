@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-import { getSettings, createInvoice } from '@/lib/db';
-import { extractInvoiceWithGemini } from '@/lib/ai';
+import { getSettings } from '@/lib/db';
+import { ingestInvoice, type IngestInvoiceResult } from '@/lib/ingestion';
 import { sendTelegramMessage, getTelegramFileBuffer, setTelegramWebhook, getTelegramWebhookInfo } from '@/lib/telegram';
 import { requireApiAuth, safeErrorMessage } from '@/lib/auth';
 
@@ -111,60 +109,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false });
     }
 
-    // Extract invoice data with Gemini
-    let extracted;
+    // Extract, stage and persist through the single ingestion pipeline
+    let ingestion: IngestInvoiceResult;
     try {
-      extracted = await extractInvoiceWithGemini(fileData.buffer, fileData.mimeType);
+      ingestion = await ingestInvoice({
+        buffer: fileData.buffer,
+        mimeType: fileData.mimeType,
+        originalName,
+        duplicatePolicy: 'ignore', // Telegram always registers the received document
+      });
     } catch (aiErr: any) {
       console.error('Error in Telegram OCR:', aiErr);
       await sendTelegramMessage(token, chatId, `⚠️ Error en extracción IA: ${aiErr.message || 'No se pudo leer el documento'}`);
       return NextResponse.json({ ok: false });
     }
 
-    // Temporarily save file to disk
-    const uploadDir = path.join(process.cwd(), 'uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    const tempFileName = `${Date.now()}_${originalName.replace(/\s+/g, '_')}`;
-    const tempFilePath = path.join(uploadDir, tempFileName);
-    fs.writeFileSync(tempFilePath, fileData.buffer);
-
-    // Save invoice to database (createInvoice automatically moves it to Option A storage hierarchy)
-    const newInvoice = createInvoice({
-      tipo: extracted.tipo,
-      numero_factura: extracted.numero_factura,
-      fecha: extracted.fecha,
-      fecha_vencimiento: extracted.fecha_vencimiento,
-      trimestre: 1, // calculated automatically by getQuarterFromDate in createInvoice
-      ano: 2026,
-      emisor_nombre: extracted.emisor_nombre,
-      emisor_cif: extracted.emisor_cif,
-      receptor_nombre: extracted.receptor_nombre,
-      receptor_cif: extracted.receptor_cif,
-      concepto: extracted.concepto,
-      categoria: extracted.categoria,
-      base_imponible: extracted.base_imponible,
-      tipo_iva: extracted.tipo_iva,
-      cuota_iva: extracted.cuota_iva,
-      tipo_irpf: extracted.tipo_irpf,
-      cuota_irpf: extracted.cuota_irpf,
-      total: extracted.total,
-      metodo_pago: extracted.metodo_pago,
-      estado_pago: 'pendiente',
-      informada_asesoria: 0,
-      deducibilidad: extracted.deducibilidad,
-      motivo_deducibilidad: extracted.motivo_deducibilidad,
-      archivo_nombre_original: originalName,
-      archivo_ruta: tempFilePath,
-      archivo_mime: fileData.mimeType,
-      items: extracted.items,
-    });
+    const newInvoice = ingestion.invoice;
 
     // Formatting response badge
-    const semaforoIcon = extracted.deducibilidad === 'total' 
+    const semaforoIcon = newInvoice.deducibilidad === 'total' 
       ? '🟢 Deducible 100%' 
-      : (extracted.deducibilidad === 'ticket_simplificado' ? '🟡 Ticket Simplificado (IVA No Deducible)' : '🟠 Deducible Parcial');
+      : (newInvoice.deducibilidad === 'ticket_simplificado' ? '🟡 Ticket Simplificado (IVA No Deducible)' : '🟠 Deducible Parcial');
 
     let reply = `✅ <b>¡Factura registrada y archivada con éxito!</b>\n\n` +
       `🏢 <b>Emisor:</b> ${newInvoice.emisor_nombre} (${newInvoice.emisor_cif})\n` +

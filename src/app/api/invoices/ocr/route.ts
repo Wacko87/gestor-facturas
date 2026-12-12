@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
-import { extractInvoiceWithGemini } from '@/lib/ai';
 import { requireApiAuth, safeErrorMessage, logSecurityEvent } from '@/lib/auth';
-import { checkLoginRateLimit, recordFailedLogin } from '@/lib/rate-limit';
-import { getCachedOcr, saveCachedOcr } from '@/lib/ocr-cache';
+import { checkRateLimit, consumeRateLimit } from '@/lib/rate-limit';
+import {
+  extractInvoiceWithPipeline,
+  geminiOcrAdapter,
+  stageInvoiceFile,
+  InvalidInvoiceFileError,
+} from '@/lib/ingestion';
+
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp']);
+const OCR_RATE_LIMIT = 30;
+const OCR_RATE_WINDOW_MS = 15 * 60 * 1000;
+
+/** Thrown by the rate-limited adapter so only non-cached OCR calls consume quota. */
+class OcrRateLimitError extends Error {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super(`Límite de peticiones OCR alcanzado. Espera ${retryAfterSeconds}s.`);
+    this.name = 'OcrRateLimitError';
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,7 +39,6 @@ export async function POST(req: NextRequest) {
     }
 
     // Validación de tamaño máximo (25 MB)
-    const MAX_FILE_SIZE = 25 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
         { success: false, error: 'El archivo excede el tamaño máximo permitido (25 MB).' },
@@ -30,7 +47,6 @@ export async function POST(req: NextRequest) {
     }
 
     // Validación de extensiones y tipo MIME permitidos (prevención de depósito de ejecutables/scripts)
-    const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp']);
     const rawExt = path.extname(file.name || '').toLowerCase();
     const isAllowedMime = file.type.startsWith('image/') || file.type === 'application/pdf';
 
@@ -48,102 +64,58 @@ export async function POST(req: NextRequest) {
     }
 
     const ext = ALLOWED_EXTENSIONS.has(rawExt) ? rawExt : (file.type.includes('pdf') ? '.pdf' : '.jpg');
+    const buffer = Buffer.from(await file.arrayBuffer());
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
+    const fileInfo = () => {
+      const staged = stageInvoiceFile(buffer, { originalName: file.name, mimeType: file.type, ext });
+      return {
+        originalName: file.name,
+        savedPath: staged.storedPath,
+        mimeType: file.type,
+        size: file.size,
+        url: `/api/files/${staged.fileName}`,
+      };
+    };
 
-    // Validar firma real (magic bytes): PDF, JPEG, PNG o WEBP
-    const isPdf = buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
-    const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-    const isPng = buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
-    const isWebp =
-      buffer.length >= 12 &&
-      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-
-    if (!isPdf && !isJpeg && !isPng && !isWebp) {
-      return NextResponse.json(
-        { success: false, error: 'El contenido real del archivo no corresponde a un PDF o imagen válida.' },
-        { status: 400 }
-      );
-    }
-
-    // Calculate SHA-256 hash of file content for instant OCR cache reuse
-    const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
-
-    // Save uploaded file into uploads/
-    const uploadsDir = path.join(process.cwd(), 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const safeName = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
-    const destinationPath = path.join(uploadsDir, safeName);
-    fs.writeFileSync(destinationPath, buffer);
-
-    const relativePath = path.join('uploads', safeName);
-
-    // 1. Check OCR Cache
-    const cachedOcr = getCachedOcr(fileHash);
-    if (cachedOcr) {
-      return NextResponse.json({
-        success: true,
-        fromCache: true,
-        data: cachedOcr,
-        fileInfo: {
-          originalName: file.name,
-          savedPath: relativePath,
-          mimeType: file.type,
-          size: file.size,
-          url: `/api/files/${safeName}`,
-        },
-      });
-    }
-
-    // 2. Per-user AI quota / rate limit (30 non-cached OCR calls per 15 min)
+    // Rate limit is checked inside the adapter: cached files never reach it, so
+    // they stay free while every real Gemini call counts toward the quota.
     const ocrLimitKey = `ocr_user_${auth.user.username}`;
-    const ocrLimit = checkLoginRateLimit(ocrLimitKey, 30, 15 * 60 * 1000);
-    if (!ocrLimit.allowed) {
-      logSecurityEvent('ocr_rate_limited', { user: auth.user.username });
-      return NextResponse.json(
-        { success: false, error: `Límite de peticiones OCR alcanzado. Espera ${ocrLimit.retryAfterSeconds || 60}s.` },
-        { status: 429 }
-      );
-    }
-    recordFailedLogin(ocrLimitKey, 30, 15 * 60 * 1000);
+    const rateLimitedAdapter = async (buf: Buffer, mimeType: string, apiKey?: string) => {
+      const ocrLimit = checkRateLimit(ocrLimitKey, OCR_RATE_LIMIT, OCR_RATE_WINDOW_MS);
+      if (!ocrLimit.allowed) {
+        logSecurityEvent('ocr_rate_limited', { user: auth.user.username });
+        throw new OcrRateLimitError(ocrLimit.retryAfterSeconds || 60);
+      }
+      consumeRateLimit(ocrLimitKey, OCR_RATE_LIMIT, OCR_RATE_WINDOW_MS);
+      return geminiOcrAdapter(buf, mimeType, apiKey);
+    };
 
-    // 3. Run AI OCR Extraction with Gemini 3.8 Flash
     try {
-      const extracted = await extractInvoiceWithGemini(buffer, file.type, userApiKey || undefined);
-
-      // Save to cache for future instant re-use
-      saveCachedOcr(fileHash, extracted);
+      const extracted = await extractInvoiceWithPipeline(
+        { buffer, mimeType: file.type, originalName: file.name, userApiKey },
+        { ocrAdapter: rateLimitedAdapter }
+      );
 
       return NextResponse.json({
         success: true,
-        fromCache: false,
-        data: extracted,
-        fileInfo: {
-          originalName: file.name,
-          savedPath: relativePath,
-          mimeType: file.type,
-          size: file.size,
-          url: `/api/files/${safeName}`,
-        },
+        fromCache: extracted.fromCache,
+        data: extracted.data,
+        fileInfo: fileInfo(),
       });
-    } catch (aiErr: any) {
+    } catch (pipelineErr: any) {
+      if (pipelineErr instanceof InvalidInvoiceFileError) {
+        return NextResponse.json({ success: false, error: pipelineErr.message }, { status: 400 });
+      }
+      if (pipelineErr instanceof OcrRateLimitError) {
+        return NextResponse.json({ success: false, error: pipelineErr.message }, { status: 429 });
+      }
+
       // If AI fails (e.g. no API key configured), return the file info anyway so user can enter manually
       return NextResponse.json({
         success: false,
         isAiError: true,
-        error: aiErr.message || 'Error al procesar la factura con IA.',
-        fileInfo: {
-          originalName: file.name,
-          savedPath: relativePath,
-          mimeType: file.type,
-          size: file.size,
-          url: `/api/files/${safeName}`,
-        },
+        error: pipelineErr.message || 'Error al procesar la factura con IA.',
+        fileInfo: fileInfo(),
       });
     }
   } catch (error: any) {

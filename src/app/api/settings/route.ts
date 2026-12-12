@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSettings, saveSettings } from '@/lib/db';
-import { verifyApiAuth } from '@/lib/auth';
+import { verifyApiAuth, requireAdminAuth } from '@/lib/auth';
 
 const MASKED = '••••••••';
 
@@ -30,14 +30,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyApiAuth(req);
-    if (!auth.valid || !auth.user) {
-      return NextResponse.json({ success: false, error: auth.error || 'No autorizado' }, { status: 401 });
-    }
-
-    // Control RBAC: Solo el administrador principal puede modificar configuración sensible
-    if (!auth.user.is_default && auth.user.username.toLowerCase() !== 'admin') {
-      return NextResponse.json({ success: false, error: 'Solo el administrador principal puede modificar la configuración del sistema.' }, { status: 403 });
+    const admin = await requireAdminAuth(req);
+    if (!admin.ok) {
+      return NextResponse.json(
+        { success: false, error: admin.error || 'No autorizado' },
+        { status: admin.status }
+      );
     }
 
     const body = await req.json();

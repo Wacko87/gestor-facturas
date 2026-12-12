@@ -1,4 +1,6 @@
 import { getDb } from './db';
+import { syncInvoicesFromImap } from './imap';
+import { ingestInvoice } from './ingestion';
 import { BackgroundJob, BackgroundJobType, BackgroundJobStatus } from './types';
 import crypto from 'crypto';
 import EventEmitter from 'events';
@@ -173,4 +175,47 @@ export function recoverStalledJobs(forceAllOnBoot: boolean = false): number {
     console.log(`[Queue] Recuperadas ${result.changes} tarea(s) huérfana(s) tras reinicio.`);
   }
   return result.changes;
+}
+
+/**
+ * Ejecuta una tarea encolada. Vive en este módulo (no en la capa HTTP) para que
+ * el worker sea reutilizable y comparta el pipeline de ingesta con IMAP/Telegram.
+ */
+export async function executeWorkerJob(jobId: string): Promise<void> {
+  const job = getJobById(jobId);
+  if (!job || job.estado !== 'pending') return;
+
+  const claimed = claimNextJob();
+  if (!claimed || claimed.id !== jobId) return;
+
+  try {
+    const payload = JSON.parse(claimed.payload_json || '{}');
+
+    if (claimed.tipo === 'imap_sync') {
+      updateJobProgress(jobId, 1, 3, 'Conectando al servidor de correo IMAP...');
+      const result = await syncInvoicesFromImap(payload);
+      completeJob(jobId, result);
+    } else if (claimed.tipo === 'ocr_single') {
+      updateJobProgress(jobId, 1, 2, 'Analizando factura con IA Gemini Flash...');
+      const { bufferBase64, mimeType, originalName } = payload;
+      const buffer = Buffer.from(bufferBase64, 'base64');
+
+      const result = await ingestInvoice({
+        buffer,
+        mimeType,
+        originalName,
+        duplicatePolicy: 'ignore', // La cola siempre registra el documento encolado
+        defaults: {
+          concepto: 'Factura procesada por IA',
+          dueDateFromInvoiceDate: true,
+        },
+      });
+
+      completeJob(jobId, { invoice: result.invoice });
+    } else {
+      completeJob(jobId, { message: 'Tarea procesada correctamente' });
+    }
+  } catch (err: any) {
+    failJob(jobId, err.message || 'Error desconocido durante la ejecución de la tarea');
+  }
 }

@@ -42,6 +42,8 @@ export interface Invoice {
   estado_pago: PaymentStatus;
   informada_asesoria: number; // 0 = Pendiente de enviar, 1 = Informada/Enviada
   fecha_informada?: string; // Fecha en que se informó
+  impresa?: number; // 0 = Sin imprimir, 1 = Impresa
+  fecha_impresa?: string | null; // Fecha en que se imprimió
   deducibilidad: DeducibilidadStatus; // Semáforo fiscal
   motivo_deducibilidad?: string;
   archivo_nombre_original?: string;
@@ -172,6 +174,8 @@ export interface QuarterStats {
   
   num_informadas: number;
   num_pendientes: number;
+  num_impresas?: number;
+  num_pendientes_imprimir?: number;
   
   balance_iva: number; // IVA Repercutido - IVA Soportado (Positivo = A pagar a Hacienda en Modelo 303)
   resultado_neto: number; // Base Ingresos - Base Gastos

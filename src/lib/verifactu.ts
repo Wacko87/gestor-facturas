@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { getDb } from './db';
-import { Invoice } from './types';
+import type { Invoice } from './types';
 
 export const VERIFACTU_GENESIS_HASH = '0'.repeat(64);
 
